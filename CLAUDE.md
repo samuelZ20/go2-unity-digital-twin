@@ -22,6 +22,12 @@ Gêmeo digital do quadrúpede Unitree Go2 na Unity, para a Iniciação Científi
   - `Assets/Scripts/Sim/`: `SimController.cs` (modo Sim: física própria seguindo /joint_commands;
     exclusivo com o MirrorController), `SimPhysicsConfig.cs` (lê e aplica o JSON de física) e
     `SimStepTest.cs` (degrau com a base fixa).
+  - `Assets/Editor/Go2Sensors.cs`: põe a câmera RGB-D, o LIDAR e os pilares nas cenas Mirror e Sim
+    (chamado pelos `Build*Batch`), confere os sensores nos `Verify*Batch` e roda o teste em Play.
+  - `Assets/Scripts/Sensors/`: `RgbdCameraPublisher.cs` (/camera/color/image_raw rgb8 e
+    /camera/depth/image_raw 32FC1 em metros, 320x240, 10 Hz), `Go2DepthMeters.shader` (profundidade),
+    `LidarScanPublisher.cs` (/scan, 360 raios, 10 Hz) e `SensorStamp.cs` (header com o relógio do
+    sistema). Ver `docs/sensores.md`.
   - `Assets/StreamingAssets/go2_physics.json`: gerado de `config/go2_physics.yaml` por
     `scripts/gen_unity_physics.py`. Não edite à mão.
   - `Assets/Physics/`: PhysicMaterial do pé, do robô e do chão (regravados pelo `BuildSimBatch`).
@@ -32,6 +38,7 @@ Gêmeo digital do quadrúpede Unitree Go2 na Unity, para a Iniciação Científi
     depois de um `ImportBatch`).
   - `Assets/Scenes/Sim.unity`: cena do modo Sim (regere com `Go2Sim.BuildSimBatch` depois de um
     `ImportBatch`).
+  - As duas cenas têm os sensores; depois de mudar `Go2Sensors.cs`, regere Mirror e Sim.
 - `sim/simulate_python/`: fork do simulate_python do unitree_mujoco, com publisher rclpy
   (/joint_states, /odom e /joint_commands a 50 Hz), trote embutido e `step_test.py` (degrau com a
   base fixa). Roda no Python 3.14 sem o unitree_sdk2py.
@@ -42,9 +49,10 @@ Gêmeo digital do quadrúpede Unitree Go2 na Unity, para a Iniciação Científi
 - `logs/`: `step_mujoco.csv` e `step_mujoco_meta.json` (degrau no MuJoCo), `step_unity.csv` (degrau
   na Unity) e `sim_trot_unity.csv` (trote de 30 s na Unity).
 - `scripts/`: `setup_mirror.sh` (venv, clone e colcon), `run_mirror.sh` (endpoint + MuJoCo),
-  `run_sim.sh` (gera o JSON de física e chama o `run_mirror.sh`), `gen_unity_physics.py`
+  `run_sim.sh` (gera o JSON de física e chama o `run_mirror.sh`), `test_sensors.sh` (endpoint +
+  teste dos sensores em Play + `ros2 topic hz/echo`), `gen_unity_physics.py`
   (YAML -> JSON da Unity) e `compare_step.py` (compara os degraus e salva `docs/img/step_compare.png`).
-- `docs/`: documentação e imagens.
+- `docs/`: documentação e imagens (`sensores.md`: tópicos, montagem e resultado dos sensores).
 - `agentes/`: orquestrador com o Claude Agent SDK.
 - `.claude/agents/`: subagentes do Claude Code.
 
@@ -59,6 +67,7 @@ unity run Go2DigitalTwin -- -nographics -executeMethod Go2Mirror.VerifyMirrorBat
 unity run Go2DigitalTwin -- -nographics -executeMethod Go2Sim.VerifySimBatch
 scripts/run_mirror.sh    # endpoint + MuJoCo headless; encerre com Ctrl+C ou SIGTERM
 scripts/run_sim.sh       # o mesmo, para o modo Sim (regenera o go2_physics.json)
+scripts/test_sensors.sh  # sensores em ROS 2 (Unity com GPU, ~1 min); SCENE=Sim para a cena Sim
 python3 scripts/gen_unity_physics.py     # depois de editar config/go2_physics.yaml
 ```
 

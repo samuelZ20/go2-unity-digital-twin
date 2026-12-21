@@ -122,6 +122,8 @@ public static class Go2Mirror
             cam.transform.LookAt(baseAB.transform.position);
         }
 
+        Go2Sensors.AddSensors(scene, baseAB);
+
         if (!EditorSceneManager.SaveScene(scene, MirrorScenePath))
             throw new Exception($"{Tag} Falha ao salvar {MirrorScenePath}");
         if (!EditorBuildSettings.scenes.Any(s => s.path == MirrorScenePath))
@@ -164,6 +166,8 @@ public static class Go2Mirror
             var ctrl = mc.rootBody?.transform.root.GetComponent<Unity.Robotics.UrdfImporter.Control.Controller>();
             Check(ctrl == null || !ctrl.enabled, "Controller do URDF Importer ativo");
         }
+
+        Go2Sensors.Check(all, problems);
 
         var conns = all.Select(t => t.GetComponent<ROSConnection>()).Where(c => c != null).ToArray();
         Check(conns.Length == 1, $"{conns.Length} ROSConnection na cena (esperado 1)");

@@ -95,6 +95,8 @@ public static class Go2Sim
             cam.transform.LookAt(baseAB.transform.position);
         }
 
+        Go2Sensors.AddSensors(scene, baseAB);
+
         if (!EditorSceneManager.SaveScene(scene, SimScenePath))
             throw new Exception($"{Tag} Falha ao salvar {SimScenePath}");
         if (!EditorBuildSettings.scenes.Any(s => s.path == SimScenePath))
@@ -195,6 +197,8 @@ public static class Go2Sim
                           $"damping={d.damping} forceLimit={d.forceLimit}");
             }
         }
+
+        Go2Sensors.Check(all, problems);
 
         var conns = all.Select(t => t.GetComponent<ROSConnection>()).Where(c => c != null).ToArray();
         Check(conns.Length == 1, $"{conns.Length} ROSConnection na cena (esperado 1)");
