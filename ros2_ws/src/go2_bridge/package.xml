@@ -4,8 +4,8 @@
   <name>go2_bridge</name>
   <version>0.1.0</version>
   <description>Ponte ROS 2 do gemeo digital do Go2: launch do ROS-TCP-Endpoint para a Unity (modo Mirror) e executor dos experimentos (experiment_runner).</description>
-  <maintainer email="frizzonecardoso@gmail.com">samuelZ20</maintainer>
-  <license>Apache-2.0</license>
+  <maintainer email="samuelZ20@users.noreply.github.com">samuelZ20</maintainer>
+  <license>MIT</license>
 
   <exec_depend>launch</exec_depend>
   <exec_depend>launch_ros</exec_depend>

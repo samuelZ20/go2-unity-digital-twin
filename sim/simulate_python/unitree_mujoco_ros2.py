@@ -2,6 +2,7 @@
 """Simulador MuJoCo do Go2 que publica o próprio mjData em ROS 2 (rclpy), para o modo Mirror.
 
 Fork de ``unitree_mujoco/simulate_python/unitree_mujoco.py`` (BSD-3-Clause, Unitree Robotics).
+Copyright (c) 2016-2024 HangZhou YuShu TECHNOLOGY CO.,LTD. ("Unitree Robotics"); ver THIRD_PARTY_NOTICES.md.
 Diferenças em relação ao original:
 
 - roda no Python 3.14 do ROS 2 Lyrical (venv ``~/venvs/go2-ros`` com --system-site-packages);
@@ -9,7 +10,7 @@ Diferenças em relação ao original:
   de simulação, decimado para 50 Hz pelo
   tempo de simulação (o loop é sincronizado com o relógio de parede, então dá ~50 Hz reais);
 - não carrega o unitree_sdk2py: o cyclonedds-python 0.10.2 exigido por ele não importa no
-  Python 3.14 (ver README, seção "Ponte ROS 2"). No lugar do LowCmd vindo do SDK, um
+  Python 3.14 (ver docs/tecnico.md, seção "Ponte ROS 2"). No lugar do LowCmd vindo do SDK, um
   controlador de trote embutido (go2_gait.py) aplica a mesma lei PD em mjData.ctrl;
 - headless por padrão (sem viewer, para economizar RAM com a Unity aberta); ``--viewer`` abre
   o viewer passivo do MuJoCo;

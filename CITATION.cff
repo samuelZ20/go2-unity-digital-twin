@@ -1,0 +1,15 @@
+cff-version: 1.2.0
+message: "Se usar este software, cite-o como abaixo. / If you use this software, please cite it as below."
+title: "Go2 Unity Digital Twin: gêmeo digital do Unitree Go2 na Unity com ROS 2 e MuJoCo"
+type: software
+authors:
+  - name: "Samuel"
+    alias: "samuelZ20"
+license: MIT
+repository-code: "https://github.com/samuelZ20/go2-unity-digital-twin"
+keywords:
+  - digital twin
+  - Unitree Go2
+  - Unity
+  - ROS 2
+  - MuJoCo

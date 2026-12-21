@@ -3,7 +3,7 @@
 //
 //   /joint_commands (sensor_msgs/JointState, 50 Hz), mesmos nomes e ordem do /joint_states:
 //     position[i] = alvo q_des [rad], velocity[i] = kd [N.m.s/rad], effort[i] = kp [N.m/rad]
-//     (ver a seção "Tópico /joint_commands" do README). Não são velocidade nem torque.
+//     (ver a seção "Tópico /joint_commands" de docs/tecnico.md). Não são velocidade nem torque.
 //   /odom (opcional): só para mostrar na tela a altura do Go2 do MuJoCo, como referência.
 //
 // O que este componente faz:

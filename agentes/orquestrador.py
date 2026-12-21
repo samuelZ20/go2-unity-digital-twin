@@ -204,7 +204,7 @@ def opcoes_base(args: argparse.Namespace) -> dict:
             # Limites para a árvore de agentes não crescer sem controle.
             "CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH": "1",
             "CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS": "3",
-            # Bibliotecas que a Unity 2022.3 precisa no Ubuntu 26.04 (ver README).
+            # Bibliotecas que a Unity 2022.3 precisa no Ubuntu 26.04 (ver docs/tecnico.md).
             "LD_LIBRARY_PATH": str(Path.home() / ".local" / "lib" / "unity-compat"),
         },
     )

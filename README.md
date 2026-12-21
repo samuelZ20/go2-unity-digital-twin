@@ -1,405 +1,241 @@
 # Go2 Unity Digital Twin
 
-Gêmeo digital do quadrúpede **Unitree Go2** na Unity, parte do projeto que já
-integra ROS 2 e MuJoCo.
-
-![Go2 importado na Unity](docs/img/go2_importado.png)
-
-## Conteúdo
-
-- `Go2DigitalTwin/`: projeto Unity **2022.3.62f3** (Built-in Render Pipeline, Quality Low, sem sombras)
-  - `Assets/URDF/go2_description/`: descrição do robô (cópia de `unitree_ros/robots/go2_description`)
-  - `Assets/Editor/Go2Importer.cs`: importa o URDF (eixo Y, Mesh Decomposer Unity), deixa a base imóvel, cria o chão e salva a cena
-  - `Assets/Scenes/Go2Twin.unity`: cena com o Go2
-  - `Assets/Editor/Go2Mirror.cs`, `Assets/Scripts/Mirror/` e `Assets/Scenes/Mirror.unity`: modo Mirror (ver abaixo)
-  - `Assets/Editor/Go2Sim.cs`, `Assets/Scripts/Sim/`, `Assets/Physics/`, `Assets/StreamingAssets/go2_physics.json`
-    e `Assets/Scenes/Sim.unity`: modo Sim (ver abaixo)
-- Pacotes: URDF Importer v0.5.2 e ROS-TCP-Connector v0.7.0
-- `sim/simulate_python/`: fork do `unitree_mujoco/simulate_python` que publica `/joint_states` e `/odom` em ROS 2
-- `ros2_ws/src/go2_bridge/`: launch do ROS-TCP-Endpoint (`endpoint.launch.py`)
-- `config/go2_physics.yaml`: parâmetros físicos do MJCF (com a linha de origem) e ajuste da Unity
-- `logs/`: testes de degrau (`step_mujoco.csv`, `step_unity.csv`) e trote na Unity (`sim_trot_unity.csv`)
-- `scripts/`: `setup_mirror.sh` (instala), `run_mirror.sh` (endpoint + MuJoCo), `run_sim.sh`
-  (o mesmo, regenerando o JSON de física), `gen_unity_physics.py` (YAML -> JSON da Unity) e
-  `compare_step.py` (gráfico e métricas do degrau)
-
-## Uso pelo Unity CLI (modo batch)
-
-```bash
-# Necessário no Ubuntu 26.04: a Unity 2022.3 pede libxml2.so.2 (ver abaixo)
-export LD_LIBRARY_PATH=$HOME/.local/lib/unity-compat
-
-# Reimportar o robô e regravar a cena
-unity run Go2DigitalTwin -- -nographics -executeMethod Go2Importer.ImportBatch
-
-# Conferir a cena (malhas, scripts, base imóvel)
-unity run Go2DigitalTwin -- -nographics -executeMethod Go2Importer.VerifyBatch
-
-# Capturar a câmera da cena para docs/img/go2_importado.png (usa a GPU)
-unity run Go2DigitalTwin -- -executeMethod Go2Importer.CaptureBatch
-```
-
-### Compatibilidade com Ubuntu 26.04
-
-O Ubuntu 26.04 só traz `libxml2.so.16`. A pasta `~/.local/lib/unity-compat` contém
-`libxml2.so.2` (2.9.14) e `libicu*.so.74`, extraídas dos pacotes oficiais do Ubuntu 24.04
-(`libxml2_2.9.14+dfsg-1.3ubuntu3.10`, `libicu74_74.2-1ubuntu3.3`). Não mexe no sistema.
-
-## Ponte ROS 2 e modo Mirror (Parte A: MuJoCo -> ROS 2 -> endpoint)
-
-O MuJoCo simula o Go2 trotando e publica, a partir do próprio `mjData`:
-
-| Tópico | Tipo | Taxa | Conteúdo |
-|---|---|---|---|
-| `/joint_states` | `sensor_msgs/JointState` | 50 Hz | 12 juntas com os nomes do URDF (`FL_hip_joint` ... `RR_calf_joint`), `position` = qpos [rad], `velocity` = qvel [rad/s], `effort` = torque do atuador [N.m] |
-| `/odom` | `nav_msgs/Odometry` | 50 Hz | `frame_id: odom`, `child_frame_id: base`; pose do freejoint da base; twist no frame `base` |
-| `/tf` | `tf2_msgs/TFMessage` | 50 Hz | `odom -> base` (para o RViz) |
-| `/joint_commands` | `sensor_msgs/JointState` | 50 Hz | comando do PD do trote: `position` = alvo [rad], `velocity` = kd, `effort` = kp (ver abaixo) |
-
-O ROS-TCP-Endpoint (branch `main-ros2`, v0.7.0) repassa esses tópicos para a Unity em
-`127.0.0.1:10000`.
-
-### Dependências
-
-- ROS 2 Lyrical em `/opt/ros/lyrical` (Python 3.14, RMW padrão `rmw_cyclonedds_cpp`) e `colcon`.
-- `~/unitree_mujoco` (só o modelo `unitree_robots/go2` é usado; o caminho muda com `UNITREE_MUJOCO_DIR`).
-- venv `~/venvs/go2-ros`: Python 3.14 do sistema com `--system-site-packages` (para enxergar o
-  `rclpy`) + `mujoco==4.2.0` e `matplotlib` do PyPI. É criado pelo `scripts/setup_mirror.sh`.
-- [ROS-TCP-Endpoint](https://github.com/Unity-Technologies/ROS-TCP-Endpoint/tree/main-ros2),
-  clonado em `ros2_ws/src/ROS-TCP-Endpoint` pelo script de setup (fica fora do git, no `.gitignore`).
-  Funciona sem alterações no Lyrical (só mostra avisos de depreciação do setuptools e
-  "MultiThreadedExecutor is used with a single thread").
-
-### Como compilar e rodar
-
-```bash
-scripts/setup_mirror.sh      # uma vez: venv, clone do endpoint, colcon build do ros2_ws
-scripts/run_mirror.sh        # endpoint (127.0.0.1:10000) + MuJoCo headless com o Go2 trotando
-```
-
-- `scripts/run_mirror.sh --viewer` abre o viewer do MuJoCo (evite com a Unity aberta: ~5 GB de RAM).
-- `scripts/run_mirror.sh --no-endpoint` sobe só o simulador.
-- Argumentos depois de `--` vão para o simulador, por exemplo
-  `scripts/run_mirror.sh -- --steer 0` (anda reto) ou `-- --gait stand` (só fica em pé).
-- Variáveis: `ROS_DOMAIN_ID` (padrão 0), `ROS_IP` (padrão 127.0.0.1), `ROS_TCP_PORT` (padrão 10000).
-- Ctrl+C encerra o endpoint e o simulador (cada um roda no próprio grupo de processos).
-  Fora de um terminal (script em segundo plano, `timeout`), encerre com SIGTERM: o bash lançado
-  em segundo plano por outro shell não interativo herda o SIGINT ignorado.
-- A descoberta DDS fica restrita à máquina (`ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST`).
-
-Para conferir, em outro terminal (`source /opt/ros/lyrical/setup.bash`):
-
-```bash
-ros2 topic hz /joint_states          # ~50 Hz
-ros2 topic hz /odom                  # ~50 Hz
-ros2 topic echo /joint_states --once # 12 nomes do URDF
-ros2 topic hz /joint_commands        # ~50 Hz
-ros2 topic echo /joint_commands --once
-ss -ltnp | grep 10000                # endpoint escutando
-```
-
-### Arquitetura e escolha de DDS / ROS_DOMAIN_ID
-
-- O simulador é um fork de `unitree_mujoco/simulate_python` em `sim/simulate_python/`
-  (`unitree_mujoco_ros2.py`). O publisher rclpy fica **dentro do loop de simulação**: a cada
-  passo (dt = 5 ms, sincronizado com o relógio de parede) ele confere o tempo de simulação e
-  publica a cada 20 ms (50 Hz). As juntas são resolvidas por nome (`mj_name2id`,
-  `jnt_qposadr`, `jnt_dofadr`); os nomes do `go2.xml` já são iguais aos do URDF, e a
-  tradução fica explícita em `config.URDF_TO_MJCF_JOINT`.
-- **Por que o simulador não carrega o unitree_sdk2py:** o `rclpy` do Lyrical só existe para o
-  Python 3.14, e o unitree_sdk2py exige o `cyclonedds` Python 0.10.2, que não funciona no 3.14:
-  a compilação falha por causa de `_Py_IsFinalizing` (removido no 3.13) e, mesmo contornando
-  isso, o import quebra (`TypeError: Member TRY_CONSTRUCT1 is not defined`), porque as anotações
-  de classe passaram a ser avaliadas de forma adiada no 3.14 (PEP 649/749). O venv antigo do SDK
-  (`~/venvs/go2`, Python 3.11) não consegue importar o `rclpy`. Então o fork roda no 3.14 sem o
-  SDK, e o `LowCmd` vira um controlador embutido (`go2_gait.py`) com a mesma lei PD do
-  `unitree_sdk2py_bridge` (`tau = kp (q_des - q) + kd (dq_des - dq)`). Como não há DDS do SDK no
-  processo, não existe conflito de DDS.
-- **ROS_DOMAIN_ID = 0** (padrão do ROS) para o simulador e o endpoint. O SDK da Unitree no
-  `unitree_mujoco` original usa o domínio 1 (`config.DOMAIN_ID = 1`, interface `lo`), então os dois
-  podem coexistir sem misturar tópicos. A Unity não usa DDS: ela fala TCP com o endpoint, que
-  precisa estar no mesmo `ROS_DOMAIN_ID` do simulador.
-
-### Controlador de marcha
-
-O `unitree_mujoco` não tem controlador de caminhada (o `example/python/stand_go2.py` só levanta e
-abaixa). O `go2_gait.py` faz um trote em malha aberta: começa no keyframe `home` (agachado; o
-qpos0 do MJCF tem o joelho fora do limite e o robô tomba), levanta até a pose do `stand_go2.py`,
-e depois trota com pares diagonais (FL+RR / FR+RL), período 0,30 s, passo 0,12 m, altura do
-corpo 0,30 m, IK analítica de 2 elos e PD com kp = 60, kd = 2. Com `--steer 0.25` (padrão) os
-passos do lado direito são maiores e o robô anda em círculo (raio de ~0,5 m, ~0,17 m/s, ~18°/s),
-o que faz o yaw passar por todos os ângulos e ajuda a validar o quaternion na Unity. A cena
-remove os degraus da `scene.xml` original (`config.FLAT_GROUND`).
-
-### Tópico /joint_commands (comandos do trote para o modo Sim)
-
-O controlador de trote embutido publica, a 50 Hz e no mesmo instante (`header.stamp`) do
-`/joint_states`, o comando que ele aplicou no último passo de física. Tipo:
-[`sensor_msgs/JointState`](https://github.com/ros2/common_interfaces/blob/rolling/sensor_msgs/msg/JointState.msg),
-com `name` igual ao do `/joint_states` (mesmos 12 nomes do URDF, mesma ordem):
-
-| Campo | Conteúdo | Unidade |
-|---|---|---|
-| `name[i]` | nome da junta (`FL_hip_joint` ... `RR_calf_joint`) | |
-| `position[i]` | alvo `q_des` da junta | rad |
-| `velocity[i]` | **kd** (ganho derivativo) da junta | N.m.s/rad |
-| `effort[i]` | **kp** (ganho proporcional) da junta | N.m/rad |
-
-Lei de controle no MuJoCo: `tau = kp (q_des - q) + kd (0 - dq)`, saturada no `ctrlrange` do
-`go2.xml` (23,7 N.m no quadril e na coxa, 45,43 N.m no joelho). Valores atuais: kp = 60 e
-kd = 2 em todas as juntas; durante o levantar (primeiros 1,2 s) o kp sobe de 20 a 60.
-
-Por que `JointState` e não `trajectory_msgs/JointTrajectoryPoint`: o
-[`JointTrajectoryPoint`](https://github.com/ros2/common_interfaces/blob/rolling/trajectory_msgs/msg/JointTrajectoryPoint.msg)
-não tem os nomes das juntas (eles ficam no `JointTrajectory` que o contém), e nenhum dos dois tem
-campo de ganho. O `JointState` traz os nomes, já é usado pela Unity no `/joint_states` e tem os três
-vetores de mesmo tamanho exigidos pela mensagem. Como a velocidade desejada e o torque de
-feedforward do trote são sempre zero, `velocity` e `effort` foram reaproveitados para kd e kp
-(mnemônico: kd multiplica o erro de velocidade). Atenção: não leia `velocity`/`effort` do
-`/joint_commands` como velocidade/torque. Com `--gait none` o tópico não é publicado.
-
-### Parâmetros físicos e teste de degrau (referência para o modo Sim)
-
-- `config/go2_physics.yaml`: limites de torque, damping, armature, frictionloss, atritos do pé e do
-  chão, passo de tempo, integrador, massas e o kp/kd do trote, cada um com o arquivo e a linha do
-  `go2.xml`/`scene.xml` (ou do código) de onde saiu. A seção `unity_tuning` é preenchida na Parte B.
-- Teste de degrau com a base fixa (não precisa do ROS 2 nem do endpoint):
-
-  ```bash
-  cd sim/simulate_python
-  ~/venvs/go2-ros/bin/python unitree_mujoco_ros2.py --step-test FL_thigh_joint 0.3
-  ```
-
-  O tronco fica soldado ao mundo a 0,8 m (o freejoint é removido numa cópia do modelo, via
-  `MjSpec`), todas as juntas começam na pose nominal do trote (hip 0, thigh 0,7895, calf -1,5790 rad)
-  com o mesmo PD (kp = 60, kd = 2) e, em t = 0,2 s, o alvo da junta escolhida passa para
-  pose nominal + amplitude; o teste dura 1,2 s. `logs/step_mujoco.csv` (cabeçalho
-  `t,target,position`, em s e rad) tem uma linha por passo de física (dt = 5 ms, 200 Hz; mude com
-  `--timestep`), e `logs/step_mujoco_meta.json` guarda os parâmetros e as métricas (valor final,
-  overshoot, tempo de subida 10-90 %, acomodação 2 %). Outro arquivo: `--step-out ARQ.csv`.
-
-### Convenções de frame
-
-- O mundo do MuJoCo já é z para cima e x para a frente (igual ao FLU/ENU do ROS), então
-  `odom` é o próprio mundo do MuJoCo, sem rotação extra.
-- Quaternion: o MuJoCo guarda `qpos[3:7]` como `(w, x, y, z)`; a mensagem ROS usa `(x, y, z, w)`.
-  A conversão é feita em `sim/simulate_python/ros2_state_publisher.py`.
-- Twist (REP 105): no freejoint, `qvel[0:3]` é linear no frame do mundo (rotacionada para `base`)
-  e `qvel[3:6]` é angular já no frame do corpo.
-- Juntas: radianos, mesmo sentido do URDF (thigh positivo leva o pé para trás; calf é negativo).
-
-## Modo Mirror (Unity)
+Gêmeo digital do quadrúpede **Unitree Go2** na Unity 2022.3, ligado ao **MuJoCo** por **ROS 2**.
+Feito na Iniciação Científica PIBIC/FAPEMIG (UFLA). Licença [MIT](LICENSE).
 
 ![Go2 espelhando o MuJoCo na Unity](docs/img/mirror.png)
 
-A cena `Assets/Scenes/Mirror.unity` recebe `/joint_states` e `/odom` pelo ROS-TCP-Connector e faz o
-gêmeo repetir o Go2 do MuJoCo.
+> **English summary.** A Unity 2022.3 digital twin of the Unitree Go2 quadruped, connected to a
+> MuJoCo simulation through ROS 2 (ROS-TCP-Connector/Endpoint). It has two modes: **Mirror** (Unity
+> replays the MuJoCo robot's joints and pose) and **Sim** (Unity runs its own PhysX physics and follows
+> the MuJoCo trot controller's joint targets and gains). It also includes simulated sensors (RGB-D
+> camera and 2D LIDAR published to ROS 2), a VR scene with egocentric view and teleoperation (OpenXR,
+> tested only with the XR Device Simulator), and a reproducible experiment comparing Unity against
+> MuJoCo (walk, turn, sit). Main result: joint RMSE of 0.019 to 0.027 rad after phase alignment, but the
+> Unity robot's heading drifts (about 18° RMSE while walking). Everything was validated in simulation
+> only: no real robot and no VR headset. Tested on Ubuntu 26.04 with Unity 2022.3.62f3, ROS 2 Lyrical
+> and MuJoCo 4.2.0. The Unity project can also be imported as a `.unitypackage` (see below). Code is
+> MIT; third-party assets keep their own licenses (see `THIRD_PARTY_NOTICES.md`).
 
-### Reprodução em 3 comandos
+## O que é
 
-```bash
-scripts/setup_mirror.sh      # 1) uma vez: venv, ROS-TCP-Endpoint, colcon build
-scripts/run_mirror.sh        # 2) endpoint 127.0.0.1:10000 + MuJoCo headless (deixe rodando)
-# 3) Unity Hub > abrir Go2DigitalTwin > cena Assets/Scenes/Mirror.unity > Play
+- **Modo Mirror:** o MuJoCo simula o Go2 trotando e publica `/joint_states` e `/odom` a 50 Hz; a
+  Unity recebe pelo ROS-TCP-Connector e repete a pose e as 12 juntas (erro medido de 0,0 mm e
+  0,0000 rad).
+- **Modo Sim:** a Unity tem física própria (PhysX, `ArticulationBody`) e só recebe do MuJoCo os
+  alvos e ganhos do controlador de trote (`/joint_commands`). Os parâmetros físicos saem de uma fonte
+  única, `config/go2_physics.yaml`, com a linha de origem de cada valor no MJCF.
+- **Sensores:** câmera RGB-D (`/camera/color/image_raw`, `/camera/depth/image_raw`, 320x240, 10 Hz)
+  e LIDAR 2D (`/scan`, 360 raios, 10 Hz) publicados pela Unity em ROS 2.
+- **VR:** cena com a câmera na cabeça do robô e teleoperação pelos controles (`/cmd_vel` e
+  `/go2/sit`), com o MuJoCo seguindo os comandos.
+- **Experimentos:** andar, girar e sentar, 5 rodadas cada, no MuJoCo e na Unity, com o mesmo arquivo
+  de comandos, e análise de RMSE entre os dois.
+
+Fluxo dos dados:
+
+```mermaid
+flowchart LR
+  M[MuJoCo<br/>sim/simulate_python] -- /joint_states /odom /joint_commands --> E[ROS-TCP-Endpoint<br/>ROS 2]
+  E -- TCP 10000 --> U[Unity<br/>Mirror / Sim / VR]
+  U -- /camera/* /scan /unity/* --> E
+  U -- /cmd_vel /go2/sit --> E
+  E -- /cmd_vel /go2/sit --> M
 ```
 
-No canto superior direito aparece a taxa recebida de cada tópico (~50 Hz). Para o passo 3 sem
-interface gráfica, há um teste de integração que entra em Play, compara a Unity com as mensagens
-e salva `docs/img/mirror.png`. Ele chama o editor direto porque o `unity run` acrescenta `-quit`,
-que fecha a Unity antes de o Play começar:
+## Requisitos
 
-```bash
-export LD_LIBRARY_PATH=$HOME/.local/lib/unity-compat
-~/Unity/Hub/Editor/2022.3.62f3/Editor/Unity -batchmode -projectPath "$PWD/Go2DigitalTwin" \
-  -logFile - -executeMethod Go2Mirror.PlayTestBatch -mirrorSeconds 14   # "TESTE OK" no fim
-```
-
-### Montagem e verificação (batch)
-
-```bash
-unity run Go2DigitalTwin -- -nographics -executeMethod Go2Mirror.BuildMirrorBatch   # regrava a cena Mirror
-unity run Go2DigitalTwin -- -nographics -executeMethod Go2Mirror.VerifyMirrorBatch  # confere cena e ROS
-```
-
-- `Assets/Editor/Go2Mirror.cs`: põe o define `ROS2` no PlayerSettings (Standalone), o mesmo que o
-  menu *Robotics > ROS Settings* faz ao escolher o protocolo ROS2; cria
-  `Assets/Resources/ROSConnectionPrefab.prefab` (127.0.0.1:10000, conecta ao iniciar, sem `/tf`);
-  abre a `Go2Twin`, acrescenta o `ROSConnection`, o `MirrorController` e a câmera que segue o robô,
-  e salva como `Mirror.unity` (no Build Settings, depois da `Go2Twin`). Se a `Go2Twin` for
-  reimportada, rode o `BuildMirrorBatch` de novo.
-- As mensagens `sensor_msgs/JointState`, `nav_msgs/Odometry`, `geometry_msgs`, `std_msgs/Header` e
-  `builtin_interfaces/Time` já vêm no ROS-TCP-Connector v0.7.0; com o define `ROS2` o `Header` fica
-  sem `seq`. Nenhuma mensagem precisou ser gerada.
-- `Assets/Scripts/Mirror/MirrorController.cs`: assina os dois tópicos, guarda a última mensagem e
-  aplica no `FixedUpdate`. A flag `mirrorMode` liga e desliga o espelho.
-- `Assets/Scripts/Mirror/MirrorCameraFollow.cs`: câmera com deslocamento fixo que acompanha o `base`.
-
-### Convenções
-
-- **Pose (FLU -> Unity):** só pelo ROSGeometry (`position.From<FLU>()`, `orientation.From<FLU>()`),
-  o que dá posição Unity = (−y, z, x) e quaternion Unity = (−qy, qz, qx, −qw).
-- **Raiz:** o `ArticulationBody` raiz é o link `base` (filho do GameObject `go2_description` criado
-  pelo URDF Importer), o mesmo frame do `child_frame_id` do `/odom`. Ele fica `immovable` e é
-  movido com `TeleportRoot`, que usa coordenadas de mundo; por isso o deslocamento do GameObject pai
-  não interfere e não há offset a compensar. O importador converte cada link com `Ros2Unity`, então
-  o quaternion identidade do ROS deixa o robô olhando para +z na Unity (sem giro de 90°). Para pôr
-  o frame `odom` em outro lugar da cena, use o campo `odomFrame`.
-- **Juntas:** o nome da junta URDF fica em `UrdfJoint.jointName`, no GameObject do link filho
-  (`FL_thigh_joint` está em `FL_thigh`). O mapa nome -> `ArticulationBody` é gravado na cena. O
-  ângulo em rad vai direto para `jointPosition` (com `jointVelocity = 0`). O importador usa
-  `anchorRotation = FromToRotation(X, −eixo_unity)`, o que já compensa a troca de mão (ROS destro,
-  Unity canhoto). Por isso `jointPosition` positivo é a rotação positiva do URDF e
-  `MirrorController.JointSign = +1`, sem inverter nenhuma junta.
-- **Drives e física:** o espelho não depende dos drives. O alvo do `xDrive` recebe o mesmo ângulo só
-  para não puxar a junta de volta. Com `mirrorMode` ligado, a gravidade e os colisores do robô ficam
-  desligados, para o chão não empurrar os pés. O `Controller` (teclado) do URDF Importer fica
-  desativado.
-
-### Validação (teste de integração em batch, com o `run_mirror.sh` rodando)
-
-| Item | Resultado |
-|---|---|
-| Taxa recebida na Unity | `/joint_states` 50 Hz, `/odom` 50 Hz (mínimo de 6 amostras) |
-| Posição do `base` x `/odom` convertido à mão | erro 0,0 mm |
-| Rotação do `base` | erro 0,00°; yaw ROS = yaw Unity (−92,9°, −53,4°, ..., 96,6°) |
-| Cabeça (`Head_upper`) na direção certa | erro 0,0 mm (corpo não está girado) |
-| 12 juntas: `jointPosition` e ângulo medido nos Transforms x `/joint_states` | erro máx 0,0000 rad, mesmo sinal |
-| Pé mais baixo durante o trote | y ≈ 0,02 m (raio da esfera do pé) |
-
-## Modo Sim (Unity com física própria)
-
-![Teste de degrau: Unity x MuJoCo](docs/img/step_compare.png)
-
-Na cena `Assets/Scenes/Sim.unity` o Go2 da Unity anda com a física do PhysX: a raiz é móvel, a
-gravidade e os contatos estão ligados e cada junta segue, com o próprio `xDrive`, os alvos e ganhos
-que o trote do MuJoCo publica em `/joint_commands`. O MuJoCo serve só de "controlador"; a Unity não
-recebe pose nem ângulos medidos.
-
-### Reprodução em 3 comandos
-
-```bash
-scripts/setup_mirror.sh      # 1) uma vez: venv (com matplotlib), ROS-TCP-Endpoint, colcon build
-scripts/run_sim.sh           # 2) gera o JSON de física + endpoint + MuJoCo headless (deixe rodando)
-# 3) Unity Hub > abrir Go2DigitalTwin > cena Assets/Scenes/Sim.unity > Play
-```
-
-No canto superior direito aparecem o modo, a taxa de `/joint_commands` (~50 Hz), a altura do corpo
-e, como referência, a altura do Go2 no MuJoCo (`/odom`). Sem interface gráfica, o passo 3 vira um
-teste que fica 30 s em Play e grava `logs/sim_trot_unity.csv`:
-
-```bash
-export LD_LIBRARY_PATH=$HOME/.local/lib/unity-compat
-~/Unity/Hub/Editor/2022.3.62f3/Editor/Unity -batchmode -nographics -projectPath "$PWD/Go2DigitalTwin" \
-  -logFile - -executeMethod Go2Sim.PlayTestBatch -simSeconds 30     # "TESTE OK" no fim
-```
-
-### Teste de degrau e calibração
-
-```bash
-(cd sim/simulate_python && ~/venvs/go2-ros/bin/python unitree_mujoco_ros2.py --step-test FL_thigh_joint 0.3)  # -> logs/step_mujoco.csv
-~/Unity/Hub/Editor/2022.3.62f3/Editor/Unity -batchmode -nographics -projectPath "$PWD/Go2DigitalTwin" \
-  -logFile - -executeMethod Go2Sim.StepTestBatch                    # -> logs/step_unity.csv
-~/venvs/go2-ros/bin/python scripts/compare_step.py                  # -> docs/img/step_compare.png
-```
-
-O teste da Unity (`Assets/Scripts/Sim/SimStepTest.cs`) repete o do MuJoCo: base soldada a 0,8 m,
-12 juntas paradas na pose nominal do trote com kp = 60 e kd = 2, degrau de +0,3 rad na
-`FL_thigh_joint` em t = 0,2 s, 1,2 s de duração (parâmetros lidos do `logs/step_mujoco_meta.json`),
-avançando com `Physics.Simulate` no passo do YAML. Para varrer ajustes numa única execução da Unity:
-`-stepVariants "nome:campo=valor,campo=valor;..." -stepSweepDir DIR` (campos do `go2_physics.json`).
-
-| | MuJoCo (dt 5 ms) | Unity PhysX (dt 2 ms) |
+| Item | Versão testada | Observação |
 |---|---|---|
-| Tempo de subida 10-90 % | 55,6 ms | 61,0 ms |
-| Overshoot | 0,53 % | 1,30 % |
-| Erro em regime (gravidade) | 0,0097 rad | 0,0096 rad |
-| RMSE Unity x MuJoCo (0-1,2 s) | | 0,0039 rad (0,23°) |
+| Ubuntu | 26.04 (x86_64) | outras versões não foram testadas; no 26.04 a Unity precisa de bibliotecas extras (ver abaixo) |
+| Unity | 2022.3.62f3 | instale pelo Unity Hub |
+| ROS 2 | Lyrical (`/opt/ros/lyrical`, Python 3.14) | com `colcon` |
+| MuJoCo | 4.2.0 (pip) | instalado num venv pelo `scripts/setup_mirror.sh` |
+| unitree_mujoco | commit `1eb6642` | só o modelo `unitree_robots/go2` é usado |
+| Memória | ~5 GB livres | rode um processo pesado por vez (Unity ou viewer do MuJoCo) |
 
-A mesma comparação no quadril e na canela valida a armature dessas juntas (opções
-`-stepJoint <junta> -stepAmp <rad> -stepOut <csv>` do `StepTestBatch` e
-`compare_step.py --mujoco ... --meta ... --unity ... --out ...`):
+Os pacotes Unity (ROS-TCP-Connector v0.7.0, URDF Importer v0.5.2, XR Interaction Toolkit 3.0.10 e
+OpenXR 1.14.3) são baixados sozinhos pelo Package Manager ao abrir o projeto.
 
-| Degrau | Subida MuJoCo | Subida Unity | Overshoot MuJoCo / Unity | RMSE |
-|---|---|---|---|---|
-| `FL_hip_joint` +0,3 rad | 54,6 ms | 57,4 ms | 1,5 % / 2,0 % | 0,0040 rad |
-| `FL_calf_joint` −0,3 rad | 67,6 ms | 69,1 ms | 0 % / 0 % | 0,0042 rad |
+## Instalação
 
-Gráficos: `docs/img/step_compare_hip.png` e `docs/img/step_compare_calf.png`. Limitação: na
-Unity a armature vira inércia do link, então com a base livre ela também pesa na rolagem e na
-arfagem do tronco, o que não acontece no MuJoCo (detalhes em `config/go2_physics.yaml`).
+1. **Clone este repositório e o unitree_mujoco:**
 
-### Parâmetros físicos: uma fonte só
+   ```bash
+   git clone https://github.com/samuelZ20/go2-unity-digital-twin.git
+   git clone https://github.com/unitreerobotics/unitree_mujoco.git ~/unitree_mujoco
+   # outro caminho: export UNITREE_MUJOCO_DIR=/caminho/do/unitree_mujoco
+   ```
 
-`config/go2_physics.yaml` é a única fonte de verdade. A Unity não lê YAML, então
-`scripts/gen_unity_physics.py` (chamado pelo `run_sim.sh`) gera
-`Assets/StreamingAssets/go2_physics.json`, que o `SimController` lê no `Awake`. O JSON guarda o
-SHA-256 do YAML e o `Go2Sim.VerifySimBatch` acusa um JSON desatualizado. Os valores escolhidos para
-a Unity, com o motivo de cada um, estão na seção `unity_tuning` do YAML. Resumo:
+2. **Prepare o lado ROS 2 e MuJoCo** (uma vez): cria o venv `~/venvs/go2-ros` (Python do sistema
+   com `--system-site-packages` + `mujoco==4.2.0` e `matplotlib`), clona o ROS-TCP-Endpoint em
+   `ros2_ws/src/` e compila o `ros2_ws`.
 
-- **Unidades da `ArticulationDrive` (2022.3):** `target` em graus
-  ([doc](https://docs.unity3d.com/2022.3/Documentation/ScriptReference/ArticulationDrive-target.html)),
-  `stiffness` em N.m/rad
-  ([doc](https://docs.unity3d.com/2022.3/Documentation/ScriptReference/ArticulationDrive-stiffness.html)),
-  `damping` em N.m.s/rad
-  ([doc](https://docs.unity3d.com/2022.3/Documentation/ScriptReference/ArticulationDrive-damping.html)).
-  Só o alvo é convertido (rad -> grau); kp e kd entram sem conversão. O degrau confirma: com
-  stiffness = kp·π/180 a coxa cede 0,36 rad sob o próprio peso; com stiffness = kp o erro em regime
-  é igual ao do MuJoCo. Sinal e eixo das juntas: os mesmos do Mirror (`JointSign = +1`).
-- **Drive:** stiffness = kp, damping = kd + damping da junta do MJCF (0,1), forceLimit = limite de
-  torque do MJCF (23,7 / 23,7 / 45,43 N.m).
-- **Passo:** `fixedDeltaTime` = 0,002 s (500 Hz); solver 6/1 (o padrão; 20/4 não mudou nada no degrau).
-- **Armature (0,01):** a `ArticulationBody` da 2022.3 não tem; é somada à inércia do link filho em
-  torno do eixo da junta, no quadril e no joelho (na coxa não, porque a inércia somada ao joelho já
-  gira com a coxa).
-- **frictionloss (0,2 N.m):** a `jointFriction` da Unity é outro tipo de atrito; o atrito seco é
-  emulado com um par de torques por passo (`SimPhysicsConfig.ApplyFrictionLoss`).
-- **Massas:** os 9 links sem `<inertial>` no URDF (`*_calflower`, `*_calflower1`, `front_camera`)
-  recebiam do URDF Importer 1 kg e inércia 1 kg.m² cada; ficam com 0,001 kg. O amortecimento de
-  corpo do importador (0,05) foi zerado.
-- **Atrito:** pé 0,3 com `frictionCombine = Minimum`, chão 1,0 (`Average`): a Unity usa o modo de
-  maior prioridade (Minimum), dando 0,3. O MuJoCo usa 0,4 (o pé tem `priority`), mas com o mesmo
-  0,4 a Unity andava metade da distância: o 0,3 foi calibrado para as duas andarem o mesmo com o
-  mesmo comando (ver [docs/velocidade.md](docs/velocidade.md)). Os demais colisores do robô têm
-  atrito 0 (`condim 1` no MJCF).
-- **Comandos de 50 Hz no passo de 500 Hz:** o último alvo é mantido (`command_mode: hold`); o modo
-  `linear` interpola entre os dois últimos (com 20 ms de atraso). Ao chegar o primeiro comando o
-  robô vai da pose atual ao alvo em 1 s.
+   ```bash
+   cd go2-unity-digital-twin
+   scripts/setup_mirror.sh
+   ```
 
-### Montagem e verificação (batch)
+3. **Abra o projeto Unity:** Unity Hub > *Add* > pasta `Go2DigitalTwin/`, com a versão 2022.3.62f3.
+   A primeira abertura baixa os pacotes e importa os assets (alguns minutos).
 
-```bash
-unity run Go2DigitalTwin -- -nographics -executeMethod Go2Sim.BuildSimBatch    # regrava a cena Sim
-unity run Go2DigitalTwin -- -nographics -executeMethod Go2Sim.VerifySimBatch   # cena, JSON, materiais, drives
+4. **Só no Ubuntu 26.04:** a Unity 2022.3 pede `libxml2.so.2` e `libicu*.so.74`, que o 26.04 não
+   tem. Extraia esses arquivos dos pacotes do Ubuntu 24.04 (`libxml2_2.9.14+dfsg-1.3ubuntu3.10`,
+   `libicu74_74.2-1ubuntu3.3`) numa pasta, por exemplo `~/.local/lib/unity-compat`, e rode a Unity com
+   `LD_LIBRARY_PATH=$HOME/.local/lib/unity-compat`. Nada no sistema é alterado.
+
+5. **Confira** (modo batch, sem interface):
+
+   ```bash
+   export LD_LIBRARY_PATH=$HOME/.local/lib/unity-compat   # só no 26.04
+   unity run Go2DigitalTwin -- -nographics -executeMethod Go2Importer.VerifyBatch
+   ```
+
+   Os scripts de teste chamam o editor em `~/Unity/Hub/Editor/2022.3.62f3/Editor/Unity`; alguns
+   aceitam outro caminho na variável `UNITY_EDITOR`.
+
+### Alternativa: importar o `.unitypackage`
+
+O arquivo `Go2DigitalTwin.unitypackage` (anexo da release; gerado em `dist/`) traz cenas, scripts,
+URDF, física e a amostra do XR Device Simulator. Um `.unitypackage` não leva pacotes nem
+configurações do projeto, então, num projeto 2022.3 novo:
+
+1. Em `Packages/manifest.json`, acrescente:
+
+   ```json
+   "com.unity.robotics.ros-tcp-connector": "https://github.com/Unity-Technologies/ROS-TCP-Connector.git?path=/com.unity.robotics.ros-tcp-connector#v0.7.0",
+   "com.unity.robotics.urdf-importer": "https://github.com/Unity-Technologies/URDF-Importer.git?path=/com.unity.robotics.urdf-importer#v0.5.2",
+   "com.unity.xr.interaction.toolkit": "3.0.10",
+   "com.unity.xr.openxr": "1.14.3"
+   ```
+
+2. *Assets > Import Package > Custom Package* e escolha o arquivo.
+3. *Robotics > ROS Settings > Protocol: ROS2* (põe o define `ROS2`, necessário para falar com o ROS 2).
+4. *Project Settings > Player > Active Input Handling: Both*.
+5. Para VR, ligue o OpenXR em *Project Settings > XR Plug-in Management* (aba Standalone) e
+   acrescente as cenas `Go2Twin`, `Mirror`, `Sim` e `VR` em *File > Build Settings*.
+
+`scripts/test_unitypackage.sh` testa esse caminho: cria um projeto vazio, faz os passos 1 a 4 em
+batch, importa o pacote, confere que compila sem erro e que as quatro cenas não têm scripts
+ausentes, malhas nulas nem dependências fora do pacote. Ele não testa o Play com ROS 2.
+
+Fora deste repositório, só o Play das cenas, `Go2Importer.VerifyBatch` e `Go2Package.VerifyBatch`
+funcionam. Os outros métodos de editor (`Go2Mirror`, `Go2Sim`, `Go2VR`, `Go2Sensors`) leem arquivos
+do repositório, como `config/go2_physics.yaml`, e falham num projeto que só importou o pacote.
+
+## Como rodar
+
+Em todos os casos o lado ROS 2/MuJoCo fica num terminal e a Unity abre depois. Pare tudo com Ctrl+C.
+
+| O quê | Terminal (ROS 2 + MuJoCo) | Unity |
+|---|---|---|
+| **Mirror** | `scripts/run_mirror.sh` | cena `Assets/Scenes/Mirror.unity` > Play |
+| **Sim** | `scripts/run_sim.sh` | cena `Assets/Scenes/Sim.unity` > Play |
+| **Sensores** | `scripts/run_mirror.sh` (ou `run_sim.sh`) | cena Mirror ou Sim > Play; veja com `ros2 topic hz /scan` |
+| **VR** | `scripts/run_sim.sh -- --gait teleop` | cena `Assets/Scenes/VR.unity` > Play |
+| **Experimentos** | `scripts/run_experiments.sh` (chama a Unity em batch, ~15 min) | (não abra a Unity) |
+
+- No Mirror e no Sim, o canto superior direito mostra a taxa dos tópicos (~50 Hz).
+- **VR sem óculos:** o XR Device Simulator liga sozinho. Left Shift + W/S anda, Left Shift + A/D
+  gira, Left Shift + B deita/levanta, botão direito do mouse + arrastar mexe a cabeça.
+- **Testes automáticos em batch** (sem interface): `scripts/test_sensors.sh`, `scripts/test_vr.sh`
+  e os testes de Play descritos em [docs/tecnico.md](docs/tecnico.md).
+- **Análise:** depois dos experimentos, `~/venvs/go2-ros/bin/python scripts/analyze_rmse.py` refaz as
+  tabelas e os gráficos em `docs/analise/`.
+
+Vídeos curtos: [Mirror](docs/img/demo_mirror.webm) e [Sim](docs/img/demo_sim.webm).
+
+## Principais resultados
+
+RMSE da Unity (modo Sim) contra a média do MuJoCo, média ± desvio padrão de 5 rodadas por movimento
+([docs/analise.md](docs/analise.md)):
+
+| Movimento | Posição x-y [m] | z [m] | Orientação [°] | Guinada [°] | Inclinação [°] | Juntas [rad] | Juntas, fase alinhada [rad] |
+|---|---|---|---|---|---|---|---|
+| andar | 0,348 ± 0,043 | 0,0031 ± 0,0003 | 18,0 ± 4,5 | 17,9 ± 4,5 | 1,89 ± 0,28 | 0,1044 ± 0,0292 | 0,0273 ± 0,0007 |
+| girar | 0,078 ± 0,014 | 0,0058 ± 0,0006 | 18,0 ± 1,6 | 18,0 ± 1,6 | 1,60 ± 0,19 | 0,0694 ± 0,0290 | 0,0224 ± 0,0010 |
+| sentar | 0,007 ± 0,000 | 0,0031 ± 0,0001 | 1,0 ± 0,0 | 0,1 ± 0,0 | 0,98 ± 0,00 | 0,0220 ± 0,0005 | 0,0187 ± 0,0001 |
+| andar, ruído MuJoCo | 0,010 ± 0,002 | 0,0001 ± 0,0000 | 0,4 ± 0,1 | 0,4 ± 0,1 | 0,05 ± 0,01 | 0,0014 ± 0,0002 | 0,0014 ± 0,0002 |
+
+![RMSE por movimento](docs/analise/rmse_barras.png)
+
+O que isso quer dizer:
+
+- **Altura e inclinação batem bem:** z dentro de ~6 mm e inclinação abaixo de 2°.
+- **O rumo é o ponto fraco:** a Unity gira diferente do MuJoCo no trote, e o erro de guinada cresce
+  com o tempo (no fim do andar: 0,564 ± 0,070 m em x-y e 27,5 ± 7,5° de guinada). É esse erro que
+  domina o RMSE de posição.
+- **Juntas:** cru, até ~0,10 rad no andar, porque o trote da Unity sai de fase; alinhando a fase, o
+  RMSE fica em 0,027 rad no andar, 0,022 no girar e 0,019 no sentar.
+- **Atraso da cadeia de comando** MuJoCo -> ROS 2 -> Unity: ~38 ms (incerteza da ordem de 17 ms).
+
+Limitações desta comparação:
+
+- São só 5 rodadas por movimento, e a Unity varia bem mais entre rodadas que o MuJoCo.
+- O RMSE com fase alinhada é otimista, porque é um ajuste.
+- O `stamp` da Unity pode estar até ~17 ms depois do passo de física.
+- É uma comparação entre dois simuladores; não há medida no robô real.
+
+Outros resultados (teste de degrau Unity x MuJoCo com RMSE de 0,004 rad, sensores, VR) estão em
+[docs/tecnico.md](docs/tecnico.md), [docs/sensores.md](docs/sensores.md) e [docs/vr.md](docs/vr.md).
+
+## Estrutura
+
+```
+Go2DigitalTwin/              projeto Unity 2022.3
+  Assets/Editor/             scripts de editor em modo batch (importar, montar e verificar cenas, pacote)
+  Assets/Scripts/            runtime: Mirror/, Sim/, Sensors/, VR/
+  Assets/Scenes/             Go2Twin, Mirror, Sim, VR
+  Assets/URDF/               descrição do Go2 (unitree_ros, BSD-3) e materiais
+  Assets/Samples/            XR Device Simulator (XR Interaction Toolkit, Unity Companion License)
+sim/simulate_python/         MuJoCo + publisher ROS 2 (fork do unitree_mujoco) e trote embutido
+ros2_ws/src/go2_bridge/      launch do ROS-TCP-Endpoint e nó experiment_runner
+config/go2_physics.yaml      parâmetros físicos (fonte única da física da Unity)
+experiments/commands/        comandos dos experimentos (t, linear_x, angular_z, sit)
+logs/                        degraus, trote e experimentos (CSV)
+scripts/                     instalação, execução, testes e análise
+docs/                        documentação técnica, resultados e imagens
+agentes/                     orquestrador com o Claude Agent SDK usado no desenvolvimento
 ```
 
-- `Assets/Editor/Go2Sim.cs`: monta a cena a partir da `Go2Twin` (raiz móvel, `ROSConnection`,
-  `SimController`, câmera que segue o robô, `PhysicMaterial` de `Assets/Physics/` no chão e no robô),
-  verifica, e roda o degrau e o trote em Play.
-- `Assets/Scripts/Sim/SimController.cs`: modo Sim. Assina `/joint_commands` (e `/odom`, só para a
-  tela), aplica os alvos nos `xDrive` no `FixedUpdate` e mostra modo, Hz e altura na tela.
-- `Assets/Scripts/Sim/SimPhysicsConfig.cs`: lê o JSON e aplica drives, massas, armature, atrito e
-  materiais. `Assets/Scripts/Sim/SimStepTest.cs`: teste de degrau.
-- **Sim e Mirror são exclusivos:** com um `SimController` ativo, ele desliga qualquer
-  `MirrorController` da cena e o `MirrorController` também se desliga no próprio `Awake`.
+Documentação:
 
-### Validação (trote de 30 s em batch, com o `run_sim.sh` rodando)
+- [docs/tecnico.md](docs/tecnico.md): ponte ROS 2, convenções de frame, modos Mirror e Sim, física.
+- [docs/sensores.md](docs/sensores.md): câmera RGB-D e LIDAR.
+- [docs/vr.md](docs/vr.md): VR, controles e limitações.
+- [docs/velocidade.md](docs/velocidade.md): calibração do atrito do pé.
+- [docs/experimentos.md](docs/experimentos.md): protocolo e logs dos experimentos.
+- [docs/analise.md](docs/analise.md): método e resultado do RMSE.
 
-| Item | Resultado |
-|---|---|
-| Taxa de `/joint_commands` na Unity | 49-51 Hz |
-| Altura do corpo (Unity) | mín 0,270 / média 0,279 / máx 0,284 m, desvio 0,0032 m |
-| Altura no MuJoCo no mesmo período (`/odom`) | mín 0,279 / média 0,282 / máx 0,284 m |
-| Deriva da altura (5 s iniciais x finais) | 0,279 -> 0,279 m |
-| Inclinação máxima do tronco | 6,4° (não caiu) |
-| Caminho percorrido | 5,5 m (anda em círculo, como no MuJoCo com `--steer 0.25`; MuJoCo 5,1 m, ver [docs/velocidade.md](docs/velocidade.md)) |
-| Tempo físico / tempo real | 1,000 |
+## Limitações
 
-## Agentes de IA
+- **Sem robô real:** tudo foi validado só em simulação (Unity contra MuJoCo). Não há conexão com o
+  Go2 físico nem medida dele.
+- **Sem óculos VR:** a VR foi testada só com o XR Device Simulator (teclado e mouse).
+- **OpenXR Standalone só tem suporte em Windows x64 e macOS.** No Linux a cena VR roda com o
+  simulador; para óculos reais, abra o projeto num Windows com o runtime do headset.
+- O trote é um controlador simples em malha aberta, sem realimentação de equilíbrio.
+- No modo Sim a Unity diverge no rumo (ver resultados); a física da Unity e a do MuJoCo não são
+  equivalentes (por exemplo, a armature vira inércia do link na Unity).
+- Testado só em Ubuntu 26.04 com ROS 2 Lyrical.
 
-O projeto usa subagentes do Claude Code (`.claude/agents/`) e um orquestrador com o
-Claude Agent SDK (`agentes/`). Veja [agentes/README.md](agentes/README.md).
+## Como citar
+
+```bibtex
+@software{samuel_go2_unity_digital_twin_2026,
+  author  = {Samuel},
+  title   = {Go2 Unity Digital Twin: gêmeo digital do Unitree Go2 na Unity com ROS 2 e MuJoCo},
+  year    = {2026},
+  url     = {https://github.com/samuelZ20/go2-unity-digital-twin},
+  note    = {Iniciação Científica PIBIC/FAPEMIG, UFLA}
+}
+```
+
+Os mesmos dados estão em [CITATION.cff](CITATION.cff) (o GitHub mostra o botão "Cite this
+repository").
 
 ## Licença
 
-[Apache 2.0](LICENSE). A descrição do robô em `Assets/URDF/go2_description` vem do
-repositório `unitree_ros` da Unitree e mantém a licença original dele (BSD, segundo o `package.xml`).
+Código e documentação originais: [MIT](LICENSE). A descrição do robô (URDF e malhas da Unitree), o
+fork do `unitree_mujoco` e a amostra do XR Interaction Toolkit mantêm as próprias licenças; ver
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

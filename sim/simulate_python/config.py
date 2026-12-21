@@ -1,6 +1,7 @@
 """Configuração do simulador MuJoCo do Go2 com publicação ROS 2 (modo Mirror).
 
-Fork de ``unitree_mujoco/simulate_python/config.py``. O modelo continua vindo do
+Fork de ``unitree_mujoco/simulate_python/config.py`` (BSD-3-Clause, Copyright (c) 2016-2024
+HangZhou YuShu TECHNOLOGY CO.,LTD. ("Unitree Robotics"); ver THIRD_PARTY_NOTICES.md). O modelo continua vindo do
 repositório ``unitree_mujoco`` (variável ``UNITREE_MUJOCO_DIR``, padrão ``~/unitree_mujoco``).
 """
 

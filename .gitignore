@@ -12,3 +12,6 @@ ros2_ws/build/
 ros2_ws/install/
 ros2_ws/log/
 ros2_ws/src/ROS-TCP-Endpoint/
+
+# Pacote .unitypackage gerado por Go2Package.ExportBatch (vai como arquivo de release, não no git)
+dist/

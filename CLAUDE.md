@@ -33,6 +33,9 @@ Gêmeo digital do quadrúpede Unitree Go2 na Unity, para a Iniciação Científi
     sistema). Ver `docs/sensores.md`.
   - `Assets/Editor/Go2Experiments.cs`: Sim em Play para os experimentos (`RunBatch`, chamado pelo
     `scripts/run_experiments.sh`; acrescenta o `SimStatePublisher` sem mudar a cena).
+  - `Assets/Editor/Go2Package.cs`: verifica e exporta o `.unitypackage` (`VerifyBatch`,
+    `ExportBatch [-go2Out <arquivo>]`, padrão `dist/Go2DigitalTwin.unitypackage`): todo o `Assets/`
+    menos a `SampleScene`, confere dependências das cenas e scripts/malhas ausentes.
   - `Assets/Editor/Go2VR.cs`: liga o OpenXR (XR Management), monta e verifica a cena VR e roda o
     teste em Play com o XR Device Simulator (teclado e mouse virtuais).
   - `Assets/Scripts/VR/`: `Go2Teleop.cs` (stick esquerdo -> /cmd_vel, botão primário -> /go2/sit) e
@@ -72,9 +75,17 @@ Gêmeo digital do quadrúpede Unitree Go2 na Unity, para a Iniciação Científi
   Play + `ros2 topic echo`), `gen_unity_physics.py`
   (YAML -> JSON da Unity), `diag_gait_friction.py` (trote de teleop no MuJoCo sozinho: avanço e
   altura do pé por variante), `run_experiments.sh` (experimentos da etapa 6, um simulador por vez),
-  `summarize_experiments.py` (resumo das rodadas), `analyze_rmse.py` (etapa 7: RMSE Unity x MuJoCo,
+  `summarize_experiments.py` (resumo das rodadas), `test_unitypackage.sh` (importa o
+  `.unitypackage` num projeto 2022.3 vazio em `/tmp` e verifica; ~1 min), `analyze_rmse.py` (etapa 7: RMSE Unity x MuJoCo,
   tabelas e gráficos em `docs/analise/`) e `compare_step.py` (compara os degraus e salva `docs/img/step_compare.png`).
-- `docs/`: documentação e imagens (`sensores.md`: tópicos, montagem e resultado dos sensores;
+- `README.md`: página pública (PT + resumo em inglês: instalação, uso, resultados, limitações,
+  citação). Detalhes de implementação ficam em `docs/tecnico.md` (o antigo README).
+- `LICENSE` (MIT, código original), `THIRD_PARTY_NOTICES.md` (URDF/malhas e fork do unitree_mujoco
+  em BSD-3, amostra do XRIT na Unity Companion License, dependências não redistribuídas) e
+  `CITATION.cff`. Ao trazer conteúdo de terceiros, registre-o no `THIRD_PARTY_NOTICES.md`.
+- `dist/`: saída do `Go2Package.ExportBatch` (arquivo de release, ignorado pelo git).
+- `docs/`: documentação e imagens (`tecnico.md`: ponte ROS 2, Mirror, Sim e física;
+  `img/demo_mirror.webm` e `img/demo_sim.webm`: vídeos curtos; `sensores.md`: tópicos, montagem e resultado dos sensores;
   `vr.md`: VR, controles, resultado e limitações; `velocidade.md`: Unity x MuJoCo com o mesmo
   comando e a calibração do atrito do pé; `experimentos.md`: protocolo, formato dos logs, como
   reproduzir e resultado da etapa 6; `analise.md`: método, tabela de RMSE e interpretação da etapa 7,
@@ -101,6 +112,8 @@ scripts/run_experiments.sh   # etapa 6: 3 movimentos x 5 rodadas, MuJoCo e depoi
 python3 scripts/summarize_experiments.py   # refaz logs/experiments/resumo.{csv,md}
 ~/venvs/go2-ros/bin/python scripts/analyze_rmse.py   # etapa 7: RMSE, tabelas e gráficos em docs/analise/
 python3 scripts/gen_unity_physics.py     # depois de editar config/go2_physics.yaml
+unity run Go2DigitalTwin -- -nographics -executeMethod Go2Package.ExportBatch   # -> dist/Go2DigitalTwin.unitypackage
+scripts/test_unitypackage.sh   # importa o pacote num projeto vazio e verifica (~1 min)
 ```
 
 Depois de mudar código C# ou a cena, rode o `VerifyBatch` e confira a saída antes de dizer que terminou.
@@ -109,4 +122,6 @@ Depois de mudar código C# ou a cena, rode o `VerifyBatch` e confira a saída an
 
 - Scripts de editor ficam em `Assets/Editor/`; scripts de runtime em `Assets/Scripts/`.
 - Mantenha os arquivos `.meta` junto com os assets e nunca apague um `.meta` sozinho.
-- Não faça commit de `Library/`, `Temp/`, `Logs/`, `.venv/` nem de chaves de API.
+- Não faça commit de `Library/`, `Temp/`, `Logs/`, `.venv/`, `dist/` nem de chaves de API.
+- Não versione e-mails pessoais nem caminhos `/home/...`; o maintainer do `go2_bridge` usa o e-mail
+  noreply do GitHub.
