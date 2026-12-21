@@ -8,9 +8,11 @@ Gêmeo digital do quadrúpede Unitree Go2 na Unity, para a Iniciação Científi
 - Notebook Ubuntu 26.04, Ryzen 7, ~5 GB de RAM livres. Evite abrir mais de um processo pesado
   (Unity, MuJoCo, Gazebo) ao mesmo tempo.
 - Unity 2022.3.62f3, Built-in Render Pipeline, Quality Low, sem sombras.
-- Pacotes Unity: URDF Importer v0.5.2 e ROS-TCP-Connector v0.7.0.
+- Pacotes Unity: URDF Importer v0.5.2, ROS-TCP-Connector v0.7.0, OpenXR 1.14.3 e XR Interaction
+  Toolkit 3.0.10 (Active Input Handling = Both).
 - ROS 2 Lyrical e MuJoCo no mesmo computador.
-- Sem acesso ao robô real nem a óculos VR por enquanto: valide em simulação.
+- Sem acesso ao robô real nem a óculos VR por enquanto: valide em simulação (VR com o XR Device
+  Simulator).
 
 ## Estrutura
 
@@ -28,6 +30,12 @@ Gêmeo digital do quadrúpede Unitree Go2 na Unity, para a Iniciação Científi
     /camera/depth/image_raw 32FC1 em metros, 320x240, 10 Hz), `Go2DepthMeters.shader` (profundidade),
     `LidarScanPublisher.cs` (/scan, 360 raios, 10 Hz) e `SensorStamp.cs` (header com o relógio do
     sistema). Ver `docs/sensores.md`.
+  - `Assets/Editor/Go2VR.cs`: liga o OpenXR (XR Management), monta e verifica a cena VR e roda o
+    teste em Play com o XR Device Simulator (teclado e mouse virtuais).
+  - `Assets/Scripts/VR/`: `Go2Teleop.cs` (stick esquerdo -> /cmd_vel, botão primário -> /go2/sit) e
+    `Go2XRSimulatorGate.cs` (liga o simulador só sem headset). Ver `docs/vr.md`.
+  - `Assets/Samples/XR Interaction Toolkit/3.0.10/XR Device Simulator/`: amostra do XRIT. Não edite.
+  - `Assets/XR/`: configuração do XR Management/OpenXR (gerada pelo `Go2VR.BuildVRBatch`).
   - `Assets/StreamingAssets/go2_physics.json`: gerado de `config/go2_physics.yaml` por
     `scripts/gen_unity_physics.py`. Não edite à mão.
   - `Assets/Physics/`: PhysicMaterial do pé, do robô e do chão (regravados pelo `BuildSimBatch`).
@@ -38,10 +46,13 @@ Gêmeo digital do quadrúpede Unitree Go2 na Unity, para a Iniciação Científi
     depois de um `ImportBatch`).
   - `Assets/Scenes/Sim.unity`: cena do modo Sim (regere com `Go2Sim.BuildSimBatch` depois de um
     `ImportBatch`).
-  - As duas cenas têm os sensores; depois de mudar `Go2Sensors.cs`, regere Mirror e Sim.
+  - `Assets/Scenes/VR.unity`: cena Sim + XR Origin na cabeça do robô, XR Device Simulator e
+    teleoperação (regere com `Go2VR.BuildVRBatch` depois de regerar a Sim).
+  - As cenas Mirror, Sim e VR têm os sensores; depois de mudar `Go2Sensors.cs`, regere as três.
 - `sim/simulate_python/`: fork do simulate_python do unitree_mujoco, com publisher rclpy
   (/joint_states, /odom e /joint_commands a 50 Hz), trote embutido e `step_test.py` (degrau com a
-  base fixa). Roda no Python 3.14 sem o unitree_sdk2py.
+  base fixa). Roda no Python 3.14 sem o unitree_sdk2py. `--gait teleop` troca o trote fixo pelo
+  comando de /cmd_vel e /go2/sit (`teleop_ros2.py`).
 - `ros2_ws/`: workspace ROS 2; `src/go2_bridge` tem o launch do ROS-TCP-Endpoint. O clone do
   endpoint e `build/`, `install/` e `log/` não são versionados.
 - `config/go2_physics.yaml`: parâmetros físicos do MJCF (cada um com a linha de origem) e a seção
@@ -50,9 +61,11 @@ Gêmeo digital do quadrúpede Unitree Go2 na Unity, para a Iniciação Científi
   na Unity) e `sim_trot_unity.csv` (trote de 30 s na Unity).
 - `scripts/`: `setup_mirror.sh` (venv, clone e colcon), `run_mirror.sh` (endpoint + MuJoCo),
   `run_sim.sh` (gera o JSON de física e chama o `run_mirror.sh`), `test_sensors.sh` (endpoint +
-  teste dos sensores em Play + `ros2 topic hz/echo`), `gen_unity_physics.py`
+  teste dos sensores em Play + `ros2 topic hz/echo`), `test_vr.sh` (Sim em teleop + teste da VR em
+  Play + `ros2 topic echo`), `gen_unity_physics.py`
   (YAML -> JSON da Unity) e `compare_step.py` (compara os degraus e salva `docs/img/step_compare.png`).
-- `docs/`: documentação e imagens (`sensores.md`: tópicos, montagem e resultado dos sensores).
+- `docs/`: documentação e imagens (`sensores.md`: tópicos, montagem e resultado dos sensores;
+  `vr.md`: VR, controles, resultado e limitações).
 - `agentes/`: orquestrador com o Claude Agent SDK.
 - `.claude/agents/`: subagentes do Claude Code.
 
@@ -65,9 +78,12 @@ unity run Go2DigitalTwin -- -nographics -executeMethod Go2Importer.VerifyBatch
 unity run Go2DigitalTwin -- -executeMethod Go2Importer.CaptureBatch    # usa a GPU
 unity run Go2DigitalTwin -- -nographics -executeMethod Go2Mirror.VerifyMirrorBatch
 unity run Go2DigitalTwin -- -nographics -executeMethod Go2Sim.VerifySimBatch
+unity run Go2DigitalTwin -- -nographics -executeMethod Go2VR.VerifyVRBatch
 scripts/run_mirror.sh    # endpoint + MuJoCo headless; encerre com Ctrl+C ou SIGTERM
 scripts/run_sim.sh       # o mesmo, para o modo Sim (regenera o go2_physics.json)
 scripts/test_sensors.sh  # sensores em ROS 2 (Unity com GPU, ~1 min); SCENE=Sim para a cena Sim
+scripts/run_sim.sh -- --gait teleop   # MuJoCo seguindo /cmd_vel e /go2/sit (cena VR)
+scripts/test_vr.sh       # VR em ROS 2 (MuJoCo teleop + Unity com GPU, ~2,5 min)
 python3 scripts/gen_unity_physics.py     # depois de editar config/go2_physics.yaml
 ```
 

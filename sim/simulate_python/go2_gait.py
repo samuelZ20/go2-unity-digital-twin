@@ -15,6 +15,15 @@ são resolvidos pelo nome da junta (no go2.xml a ordem é FR, FL, RR, RL, difere
 
 Com ``steer`` != 0 os passos de um lado ficam maiores que os do outro e o robô anda em
 curva, o que também faz o yaw variar (bom para validar o quaternion no espelho).
+
+Modo ``teleop`` (teleoperação pela VR, /cmd_vel e /go2/sit): depois de levantar, o trote usa
+o comando recebido em vez de amplitude e curva fixas. ``set_command(v, w)`` recebe v e w
+normalizados em [-1, 1] (frente/trás e giro anti-horário). O passo de cada lado é
+``step_length * (v -/+ TURN_GAIN * w)`` (esquerdo/direito) e a altura do passo cresce com
+max(|v|, |w|); com v = w = 0 o robô fica parado em pé na pose nominal. O comando passa por um
+limitador de taxa (CMD_RATE por segundo) para não dar tranco. ``set_sit(True)`` leva as juntas
+em SIT_BLEND_S segundos para a pose deitada do stand_go2.py (corpo no chão) e ignora o
+movimento; ``set_sit(False)`` volta para a pose nominal e o trote retoma.
 """
 
 import math
@@ -33,6 +42,12 @@ STAND_POSE = {
     "RL": (0.0, 0.608813, -1.21763),
     "RR": (0.0, 0.608813, -1.21763),
 }
+
+# Pose deitada (rad) de example/python/stand_go2.py (stand_down), por perna: hip, thigh, calf.
+SIT_POSE = (0.0, 1.36, -2.65)
+SIT_BLEND_S = 1.5
+TURN_GAIN = 0.5
+CMD_RATE = 2.0  # variação máxima do comando normalizado, por segundo
 
 
 def leg_ik(x: float, z: float) -> tuple[float, float]:
@@ -100,6 +115,13 @@ class TrotGait:
                 self.act[(leg, part)] = acts[0]
         self.q_start = None
 
+        # Teleoperação (modo "teleop"): comando pedido, comando filtrado e nível de "sentado" (0..1).
+        self.cmd_v = self.cmd_w = 0.0
+        self.v = self.w = 0.0
+        self.sit = False
+        self.sit_level = 0.0
+        self._t_last = None
+
         # Último comando aplicado (lido pelo publisher de /joint_commands).
         # last_targets[(perna, parte)] = q_des [rad]; last_kp/last_kd = ganhos do PD.
         self.last_targets: dict | None = None
@@ -111,13 +133,28 @@ class TrotGait:
         self.nominal = leg_ik(0.0, -body_height)
 
     # ------------------------------------------------------------------
-    def _trot_targets(self, t: float, amp: float) -> dict:
+    def set_command(self, v: float, w: float) -> None:
+        """Comando de teleoperação normalizado: v (frente +) e w (giro anti-horário +) em [-1, 1]."""
+        v, w = float(v), float(w)
+        # NaN/inf (mensagem inválida) vira parado; min/max sozinhos levariam NaN ao máximo.
+        self.cmd_v = max(-1.0, min(1.0, v)) if math.isfinite(v) else 0.0
+        self.cmd_w = max(-1.0, min(1.0, w)) if math.isfinite(w) else 0.0
+
+    def set_sit(self, sit: bool) -> None:
+        self.sit = bool(sit)
+
+    def _trot_targets(self, t: float, amp: float, lengths=None, lift=None) -> dict:
+        """``lengths`` = (esquerdo, direito) em m e ``lift`` em [0, 1] substituem amp/steer."""
         targets = {}
         for leg in LEGS:
             offset = 0.0 if leg in ("FL", "RR") else 0.5
             phase = ((t / self.period) + offset) % 1.0
             left = leg in ("FL", "RL")
-            length = self.step_length * amp * (1.0 - self.steer if left else 1.0 + self.steer)
+            if lengths is None:
+                length = self.step_length * amp * (1.0 - self.steer if left else 1.0 + self.steer)
+            else:
+                length = lengths[0] if left else lengths[1]
+                amp = lift
             if phase < 0.5:  # apoio: pé vai da frente para trás
                 s = phase / 0.5
                 x = length * (0.5 - s)
@@ -159,6 +196,9 @@ class TrotGait:
                 stand = self.stand_targets[leg]
                 nom = (0.0, self.nominal[0], self.nominal[1])
                 targets[leg] = tuple((1.0 - s) * stand[i] + s * nom[i] for i in range(3))
+        elif self.mode == "teleop":
+            kp = self.kp
+            targets = self._teleop_targets(t, t - t_walk)
         else:
             amp = min((t - t_walk) / self.t_ramp, 1.0)
             kp = self.kp
@@ -170,6 +210,23 @@ class TrotGait:
             for i, part in enumerate(("hip", "thigh", "calf"))
         }
         self.apply_pd(data, flat, kp, self.kd)
+
+    def _teleop_targets(self, t: float, t_gait: float) -> dict:
+        dt = 0.0 if self._t_last is None else max(0.0, t - self._t_last)
+        self._t_last = t
+        step = CMD_RATE * dt
+        self.v += max(-step, min(step, self.cmd_v - self.v))
+        self.w += max(-step, min(step, self.cmd_w - self.w))
+        sit_step = dt / SIT_BLEND_S
+        self.sit_level = min(1.0, self.sit_level + sit_step) if self.sit else max(0.0, self.sit_level - sit_step)
+        if self.sit_level > 0.0:  # sentando/levantando: sem passo
+            self.v = self.w = 0.0
+        left = self.step_length * (self.v - TURN_GAIN * self.w)
+        right = self.step_length * (self.v + TURN_GAIN * self.w)
+        lift = min(1.0, max(abs(self.v), abs(self.w)))
+        trot = self._trot_targets(t_gait, 0.0, (left, right), lift)
+        s = self.sit_level * self.sit_level * (3.0 - 2.0 * self.sit_level)  # smoothstep
+        return {leg: tuple((1.0 - s) * trot[leg][i] + s * SIT_POSE[i] for i in range(3)) for leg in LEGS}
 
     def apply_pd(self, data: mujoco.MjData, targets: dict, kp: float, kd: float) -> None:
         """PD do LowCmdHandler: tau = kp (q_des - q) + kd (0 - dq), em data.ctrl.

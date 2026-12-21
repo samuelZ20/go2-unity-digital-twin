@@ -18,7 +18,7 @@ Diferenças em relação ao original:
   (step_test.py), gravando logs/step_mujoco.csv.
 
 Uso:
-  python unitree_mujoco_ros2.py [--viewer] [--gait trot|stand|none] [--steer 0.25] [--duration 0]
+  python unitree_mujoco_ros2.py [--viewer] [--gait trot|stand|teleop|none] [--steer 0.25] [--duration 0]
   python unitree_mujoco_ros2.py --step-test FL_thigh_joint 0.3 [--step-out ARQ.csv] [--timestep 0.005]
 """
 
@@ -67,8 +67,15 @@ def reset_to_home(model: mujoco.MjModel, data: mujoco.MjData) -> None:
 def parse_args():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--viewer", action="store_true", help="abre o viewer do MuJoCo (gasta mais RAM/GPU)")
-    p.add_argument("--gait", choices=["trot", "stand", "none"], default="trot",
-                   help="controlador embutido: trot (padrão), stand (só fica em pé) ou none")
+    p.add_argument("--gait", choices=["trot", "stand", "teleop", "none"], default="trot",
+                   help="controlador embutido: trot (padrão), stand (só fica em pé), teleop (segue "
+                        "/cmd_vel e /go2/sit) ou none")
+    p.add_argument("--max-vx", type=float, default=0.5,
+                   help="teleop: /cmd_vel linear.x [m/s] que vira passo cheio (v = 1)")
+    p.add_argument("--max-wz", type=float, default=1.0,
+                   help="teleop: /cmd_vel angular.z [rad/s] que vira giro cheio (w = 1)")
+    p.add_argument("--cmd-timeout", type=float, default=0.5,
+                   help="teleop: sem /cmd_vel por N s, o comando volta a zero")
     p.add_argument("--steer", type=float, default=0.25,
                    help="diferença de passo entre os lados (0 = reto, >0 curva para a esquerda)")
     p.add_argument("--step-length", type=float, default=0.12, help="comprimento do passo [m]")
@@ -123,6 +130,11 @@ def main():
     publisher = Go2StatePublisher(node, model, config)
     gait = TrotGait(model, mode=args.gait, steer=args.steer, step_length=args.step_length)
 
+    teleop = None
+    if args.gait == "teleop":
+        from teleop_ros2 import TeleopSubscriber
+        teleop = TeleopSubscriber(node, gait, args.max_vx, args.max_wz, args.cmd_timeout)
+
     log.info(
         f"Cena: {config.ROBOT_SCENE} (chão plano: {config.FLAT_GROUND}); dt={model.opt.timestep}s; "
         f"publicando /joint_states, /odom e /joint_commands a {args.publish_hz:.0f} Hz; "
@@ -161,6 +173,8 @@ def main():
 
             if data.time + 1e-9 >= next_publish:
                 publisher.publish(data, gait)
+                if teleop is not None:
+                    teleop.poll()
                 next_publish += publish_period
                 if next_publish < data.time:  # não acumula atraso
                     next_publish = data.time + publish_period

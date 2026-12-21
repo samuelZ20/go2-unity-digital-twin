@@ -14,4 +14,9 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Scenes/Sim.unity
     guid: 8b9a9eeb756f4febb9f65af85dcb31f6
-  m_configObjects: {}
+  - enabled: 1
+    path: Assets/Scenes/VR.unity
+    guid: 9b2bb5f4c73ace0e9b3a3601877eb165
+  m_configObjects:
+    com.unity.xr.management.loader_settings: {fileID: 11400000, guid: e60a9f9a12277cd288a6a9b8a4b4bad5, type: 2}
+    com.unity.xr.openxr.settings4: {fileID: 11400000, guid: 5b92d6af4f2442276aee9ba281e62070, type: 2}
