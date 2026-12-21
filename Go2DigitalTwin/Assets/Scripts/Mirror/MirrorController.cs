@@ -21,6 +21,8 @@
 // - Drives: o ângulo é escrito direto em jointPosition (e jointVelocity = 0). O alvo do xDrive
 //   recebe o mesmo valor só para não puxar a junta de volta; a gravidade e os colisores do robô
 //   ficam desligados enquanto o espelho está ativo, para nada mexer no robô entre mensagens.
+// - Exclusivo com o modo Sim (SimController): se os dois estiverem na cena, o Sim fica ativo e
+//   este componente se desliga no Awake.
 
 using System.Collections.Generic;
 using RosMessageTypes.Nav;
@@ -121,6 +123,14 @@ public class MirrorController : MonoBehaviour
 
     void Awake()
     {
+        // Modos exclusivos: com um SimController ativo na cena, o espelho fica desligado
+        // (o SimController também desliga este componente no Awake dele).
+        if (SimController.AnyActive())
+        {
+            mirrorMode = false;
+            enabled = false;
+            return;
+        }
         if (mirrorFixedDeltaTime > 0f) Time.fixedDeltaTime = mirrorFixedDeltaTime;
         if (jointNames.Length == 0 || System.Array.Exists(jointBodies, b => b == null))
             BuildJointMap();

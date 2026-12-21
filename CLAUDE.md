@@ -18,16 +18,32 @@ Gêmeo digital do quadrúpede Unitree Go2 na Unity, para a Iniciação Científi
   - `Assets/Editor/Go2Importer.cs`: importa o URDF e monta a cena (modo batch).
   - `Assets/Editor/Go2Mirror.cs`: configura o ROS 2, monta e verifica a cena Mirror e roda o teste em Play.
   - `Assets/Scripts/Mirror/`: `MirrorController.cs` (espelho de /joint_states e /odom) e câmera.
+  - `Assets/Editor/Go2Sim.cs`: monta e verifica a cena Sim e roda em Play o teste de degrau e o de trote.
+  - `Assets/Scripts/Sim/`: `SimController.cs` (modo Sim: física própria seguindo /joint_commands;
+    exclusivo com o MirrorController), `SimPhysicsConfig.cs` (lê e aplica o JSON de física) e
+    `SimStepTest.cs` (degrau com a base fixa).
+  - `Assets/StreamingAssets/go2_physics.json`: gerado de `config/go2_physics.yaml` por
+    `scripts/gen_unity_physics.py`. Não edite à mão.
+  - `Assets/Physics/`: PhysicMaterial do pé, do robô e do chão (regravados pelo `BuildSimBatch`).
   - `Assets/Resources/ROSConnectionPrefab.prefab`: ROS Settings (ROS2, 127.0.0.1:10000).
   - `Assets/URDF/go2_description/`: descrição do robô (cópia de `unitree_ros`). Não edite.
   - `Assets/Scenes/Go2Twin.unity`: cena principal.
   - `Assets/Scenes/Mirror.unity`: cena do modo Mirror (regere com `Go2Mirror.BuildMirrorBatch`
     depois de um `ImportBatch`).
+  - `Assets/Scenes/Sim.unity`: cena do modo Sim (regere com `Go2Sim.BuildSimBatch` depois de um
+    `ImportBatch`).
 - `sim/simulate_python/`: fork do simulate_python do unitree_mujoco, com publisher rclpy
-  (/joint_states e /odom a 50 Hz) e trote embutido. Roda no Python 3.14 sem o unitree_sdk2py.
+  (/joint_states, /odom e /joint_commands a 50 Hz), trote embutido e `step_test.py` (degrau com a
+  base fixa). Roda no Python 3.14 sem o unitree_sdk2py.
 - `ros2_ws/`: workspace ROS 2; `src/go2_bridge` tem o launch do ROS-TCP-Endpoint. O clone do
   endpoint e `build/`, `install/` e `log/` não são versionados.
-- `scripts/`: `setup_mirror.sh` (venv, clone e colcon) e `run_mirror.sh` (endpoint + MuJoCo).
+- `config/go2_physics.yaml`: parâmetros físicos do MJCF (cada um com a linha de origem) e a seção
+  `unity_tuning` do modo Sim. Fonte única de verdade da física da Unity.
+- `logs/`: `step_mujoco.csv` e `step_mujoco_meta.json` (degrau no MuJoCo), `step_unity.csv` (degrau
+  na Unity) e `sim_trot_unity.csv` (trote de 30 s na Unity).
+- `scripts/`: `setup_mirror.sh` (venv, clone e colcon), `run_mirror.sh` (endpoint + MuJoCo),
+  `run_sim.sh` (gera o JSON de física e chama o `run_mirror.sh`), `gen_unity_physics.py`
+  (YAML -> JSON da Unity) e `compare_step.py` (compara os degraus e salva `docs/img/step_compare.png`).
 - `docs/`: documentação e imagens.
 - `agentes/`: orquestrador com o Claude Agent SDK.
 - `.claude/agents/`: subagentes do Claude Code.
@@ -40,7 +56,10 @@ unity run Go2DigitalTwin -- -nographics -executeMethod Go2Importer.ImportBatch
 unity run Go2DigitalTwin -- -nographics -executeMethod Go2Importer.VerifyBatch
 unity run Go2DigitalTwin -- -executeMethod Go2Importer.CaptureBatch    # usa a GPU
 unity run Go2DigitalTwin -- -nographics -executeMethod Go2Mirror.VerifyMirrorBatch
+unity run Go2DigitalTwin -- -nographics -executeMethod Go2Sim.VerifySimBatch
 scripts/run_mirror.sh    # endpoint + MuJoCo headless; encerre com Ctrl+C ou SIGTERM
+scripts/run_sim.sh       # o mesmo, para o modo Sim (regenera o go2_physics.json)
+python3 scripts/gen_unity_physics.py     # depois de editar config/go2_physics.yaml
 ```
 
 Depois de mudar código C# ou a cena, rode o `VerifyBatch` e confira a saída antes de dizer que terminou.

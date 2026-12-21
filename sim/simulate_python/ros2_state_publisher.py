@@ -10,6 +10,14 @@ Convenções:
   o geometry_msgs/Quaternion é (x, y, z, w), então reordenamos.
   twist no frame "base" (REP 105 / nav_msgs): no freejoint, qvel[0:3] é a velocidade linear
   no frame do mundo (rotacionamos para o corpo) e qvel[3:6] é a angular já no frame do corpo.
+- /joint_commands (sensor_msgs/JointState): comando do PD do trote embutido, mesmos nomes e
+  mesma ordem do /joint_states. Convenção (o JointState não tem campos de ganho):
+    position[i] = q_des  [rad]        alvo da junta
+    velocity[i] = kd     [N.m.s/rad]  ganho derivativo (multiplica o erro de velocidade)
+    effort[i]   = kp     [N.m/rad]    ganho proporcional
+  Torque aplicado: tau = kp (q_des - q) + kd (0 - dq), saturado no ctrlrange do go2.xml.
+  dq_des e o torque de feedforward são sempre 0 no trote, por isso não são transmitidos.
+  header.stamp = mesmo instante do /joint_states publicado junto.
 """
 
 import mujoco
@@ -60,6 +68,16 @@ class Go2StatePublisher:
             from tf2_ros import TransformBroadcaster
             self.tf_broadcaster = TransformBroadcaster(node)
 
+        self.pub_cmd = node.create_publisher(JointState, "joint_commands", 10)
+        self._cmd = JointState()
+        self._cmd.name = self.joint_names
+        # Chave (perna, parte) do TrotGait (nome MJCF "<perna>_<parte>_joint") para cada nome
+        # do URDF, na ordem do /joint_states.
+        self._cmd_keys = []
+        for urdf_name in self.joint_names:
+            leg, part, _ = cfg.URDF_TO_MJCF_JOINT[urdf_name].split("_")
+            self._cmd_keys.append((leg, part))
+
         self._js = JointState()
         self._js.name = self.joint_names
         self._odom = Odometry()
@@ -69,8 +87,17 @@ class Go2StatePublisher:
         self._tf.header.frame_id = cfg.ODOM_FRAME
         self._tf.child_frame_id = cfg.BASE_FRAME
 
-    def publish(self, data: mujoco.MjData) -> None:
+    def publish(self, data: mujoco.MjData, gait=None) -> None:
         stamp = self.node.get_clock().now().to_msg()
+
+        if gait is not None and gait.last_targets is not None:
+            cmd = self._cmd
+            cmd.header.stamp = stamp
+            cmd.position = [gait.last_targets[k] for k in self._cmd_keys]
+            n = len(self._cmd_keys)
+            cmd.velocity = [float(gait.last_kd)] * n
+            cmd.effort = [float(gait.last_kp)] * n
+            self.pub_cmd.publish(cmd)
 
         js = self._js
         js.header.stamp = stamp

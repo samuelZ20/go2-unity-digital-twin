@@ -100,6 +100,12 @@ class TrotGait:
                 self.act[(leg, part)] = acts[0]
         self.q_start = None
 
+        # Último comando aplicado (lido pelo publisher de /joint_commands).
+        # last_targets[(perna, parte)] = q_des [rad]; last_kp/last_kd = ganhos do PD.
+        self.last_targets: dict | None = None
+        self.last_kp = kp
+        self.last_kd = kd
+
         self.stand_targets = dict(STAND_POSE)
         # Ângulos de trote com amplitude zero (pé sob o quadril, altura body_height).
         self.nominal = leg_ik(0.0, -body_height)
@@ -158,9 +164,24 @@ class TrotGait:
             kp = self.kp
             targets = self._trot_targets(t - t_walk, amp)
 
-        for leg in LEGS:
-            for i, part in enumerate(("hip", "thigh", "calf")):
-                key = (leg, part)
-                q = data.qpos[self.qadr[key]]
-                dq = data.qvel[self.dadr[key]]
-                data.ctrl[self.act[key]] = kp * (targets[leg][i] - q) + self.kd * (0.0 - dq)
+        flat = {
+            (leg, part): float(targets[leg][i])
+            for leg in LEGS
+            for i, part in enumerate(("hip", "thigh", "calf"))
+        }
+        self.apply_pd(data, flat, kp, self.kd)
+
+    def apply_pd(self, data: mujoco.MjData, targets: dict, kp: float, kd: float) -> None:
+        """PD do LowCmdHandler: tau = kp (q_des - q) + kd (0 - dq), em data.ctrl.
+
+        ``targets[(perna, parte)]`` = q_des [rad]. O MuJoCo ainda satura data.ctrl no
+        ctrlrange do atuador (go2.xml: 23,7 N.m no quadril/coxa, 45,43 N.m no joelho).
+        Guarda o comando em last_targets/last_kp/last_kd para o /joint_commands.
+        """
+        for key, q_des in targets.items():
+            q = data.qpos[self.qadr[key]]
+            dq = data.qvel[self.dadr[key]]
+            data.ctrl[self.act[key]] = kp * (q_des - q) + kd * (0.0 - dq)
+        self.last_targets = dict(targets)
+        self.last_kp = kp
+        self.last_kd = kd

@@ -1,0 +1,248 @@
+# Parâmetros físicos do Go2 no MuJoCo (referência para o modo Sim da Unity).
+#
+# Fonte: ~/unitree_mujoco (commit 1eb6642), arquivos
+#   G = unitree_robots/go2/go2.xml
+#   S = unitree_robots/go2/scene.xml
+# Cada valor cita "arquivo:linha". Todos foram conferidos com `grep -n` e compilando o modelo
+# no mujoco 4.2.0 (MjModel.geom_friction, dof_damping, actuator_ctrlrange etc.).
+# Valores que o XML NÃO define estão marcados como "padrão do MuJoCo, não definido no XML",
+# com o link da documentação (https://mujoco.readthedocs.io/en/stable/XMLreference.html).
+#
+# Unidades SI: N.m, rad, kg, m, s. Os drives da Unity usam graus: quem consome este arquivo
+# converte (ver unity_tuning no fim).
+
+source:
+  repo: ~/unitree_mujoco
+  commit: 1eb6642
+  model: unitree_robots/go2/go2.xml
+  scene: unitree_robots/go2/scene.xml
+  mujoco_version: 4.2.0
+
+# ---------------------------------------------------------------------------------------------
+# Opções de simulação
+# ---------------------------------------------------------------------------------------------
+simulation:
+  # G:4 <option cone="elliptic" impratio="100" />
+  cone: elliptic                 # G:4
+  impratio: 100                  # G:4
+  # timestep NÃO definido no XML: padrão do MuJoCo = 0.002 s
+  # (https://mujoco.readthedocs.io/en/stable/XMLreference.html#option-timestep).
+  timestep_xml_default: 0.002    # padrão do MuJoCo, não definido no XML
+  # O simulate_python sobrescreve: unitree_mujoco/simulate_python/config.py:13
+  # (SIMULATE_DT = 0.005) e unitree_mujoco.py:31; o nosso fork mantém o valor em
+  # sim/simulate_python/config.py:18. É o passo usado no trote e no --step-test.
+  timestep_used: 0.005           # sim/simulate_python/config.py:18
+  # integrator NÃO definido no XML: padrão do MuJoCo = Euler, com amortecimento de junta
+  # implícito (https://mujoco.readthedocs.io/en/stable/XMLreference.html#option-integrator,
+  # https://mujoco.readthedocs.io/en/stable/computation/index.html#geintegrators).
+  integrator: Euler              # padrão do MuJoCo, não definido no XML
+  # gravity NÃO definido no XML: padrão do MuJoCo = 0 0 -9.81 (#option-gravity).
+  gravity: [0.0, 0.0, -9.81]     # padrão do MuJoCo, não definido no XML
+
+# ---------------------------------------------------------------------------------------------
+# Juntas (todas as 12 herdam a classe "go2", G:7-10)
+# ---------------------------------------------------------------------------------------------
+joints:
+  # G:9 <joint axis="0 1 0" damping="0.1" armature="0.01" frictionloss="0.2"/>
+  damping: 0.1        # N.m.s/rad, G:9 (classe go2, herdado por todas as juntas)
+  armature: 0.01      # kg.m^2 (inércia refletida do rotor), G:9
+  frictionloss: 0.2   # N.m (atrito seco/Coulomb da junta), G:9
+  # Limites de posição (rad):
+  range:
+    hip:   [-1.0472, 1.0472]     # G:12 classe abduction (FL/FR/RL/RR_hip_joint, eixo x, G:12)
+    thigh_front: [-1.5708, 3.4907]  # G:16 classe front_hip (FL/FR_thigh_joint, G:90/G:125)
+    thigh_back:  [-0.5236, 4.5379]  # G:19 classe back_hip (RL/RR_thigh_joint, G:160/G:197)
+    calf:  [-2.7227, -0.83776]   # G:23 classe knee (*_calf_joint)
+  # actuatorfrcrange NÃO definido no XML: padrão do MuJoCo = "0 0" (sem limite)
+  # (https://mujoco.readthedocs.io/en/stable/XMLreference.html#body-joint-actuatorfrcrange).
+  actuatorfrcrange: null         # padrão do MuJoCo, não definido no XML
+
+# ---------------------------------------------------------------------------------------------
+# Limites de torque (atuadores <motor>, G:222-235; ordem FR, FL, RR, RL)
+# ---------------------------------------------------------------------------------------------
+# Os motores são de torque (gear = 1) e o PD do trote escreve o torque em data.ctrl; o MuJoCo
+# satura ctrl no ctrlrange (ctrllimited fica "auto" -> true por causa de autolimits="true", G:2;
+# https://mujoco.readthedocs.io/en/stable/XMLreference.html#compiler-autolimits).
+# O limite de torque efetivo é, portanto, o ctrlrange.
+torque_limits:
+  hip: 23.7     # N.m, G:10 <motor ctrlrange="-23.7 23.7"/> (classe go2; motor class="abduction", G:223)
+  thigh: 23.7   # N.m, G:10 (motor class="hip", G:224; a classe hip, G:14-21, não redefine ctrlrange)
+  calf: 45.43   # N.m, G:24 <motor ctrlrange="-45.43 45.43"/> (classe knee; motor G:225)
+  # forcerange/forcelimited NÃO definidos no XML: padrão do MuJoCo = "0 0"/auto -> sem limite
+  # extra (https://mujoco.readthedocs.io/en/stable/XMLreference.html#actuator-motor-forcerange).
+  forcerange: null              # padrão do MuJoCo, não definido no XML
+  # gear NÃO definido: padrão do MuJoCo = 1 (#actuator-motor-gear).
+  gear: 1                       # padrão do MuJoCo, não definido no XML
+  # Conferência: o URDF da Unity (go2_description.urdf:84, :122, :160) tem os mesmos
+  # effort="23.7"/"23.7"/"45.43".
+
+# ---------------------------------------------------------------------------------------------
+# Contato e atrito
+# ---------------------------------------------------------------------------------------------
+contact:
+  feet:
+    # G:32-33 <geom size="0.022" pos="-0.002 0 -0.213" priority="1" condim="6"
+    #               friction="0.4 0.02 0.01"/>  (classe foot; geoms FL/FR/RL/RR, ex.: G:107)
+    radius: 0.022                # m, esfera, G:32
+    pos_in_calf: [-0.002, 0.0, -0.213]  # m, G:32
+    friction: [0.4, 0.02, 0.01]  # deslizamento, torção, rolamento; G:33
+    condim: 6                    # G:32
+    priority: 1                  # G:32
+    margin: 0.001                # m, G:8 (classe go2)
+  robot_other_geoms:
+    # G:8 <geom friction="0.4" margin="0.001" condim="1"/> (classe go2: tronco, coxas, canelas)
+    # Só o 1o coeficiente é dado; torção/rolamento ficam no padrão do MuJoCo (0.005, 0.0001).
+    friction: [0.4, 0.005, 0.0001]  # 0.4 de G:8; 0.005 e 0.0001 = padrão do MuJoCo
+    condim: 1                    # G:8 (sem atrito)
+    margin: 0.001                # G:8
+  floor:
+    # S:21 <geom name="floor" size="0 0 0.05" type="plane" material="groundplane"/>
+    # friction/condim/priority NÃO definidos: padrão do MuJoCo
+    # (https://mujoco.readthedocs.io/en/stable/XMLreference.html#body-geom-friction).
+    friction: [1.0, 0.005, 0.0001]  # padrão do MuJoCo, não definido no XML (S:21)
+    condim: 3                    # padrão do MuJoCo, não definido no XML
+    priority: 0                  # padrão do MuJoCo, não definido no XML
+  # Combinação pé x chão: o pé tem priority 1 > 0, então o MuJoCo usa os parâmetros do pé
+  # (friction 0.4 0.02 0.01, condim 6), não o máximo dos dois
+  # (https://mujoco.readthedocs.io/en/stable/modeling.html#contact-parameters).
+  foot_floor_effective_friction: 0.4
+  # Solver de contato (sem definição no XML): solref 0.02 1, solimp 0.9 0.95 0.001 0.5 2
+  # (padrão do MuJoCo, conferido em MjModel.geom_solref/geom_solimp).
+  solref: [0.02, 1.0]            # padrão do MuJoCo, não definido no XML
+  solimp: [0.9, 0.95, 0.001, 0.5, 2.0]  # padrão do MuJoCo, não definido no XML
+
+# ---------------------------------------------------------------------------------------------
+# Massas e inércias (MJCF). Inércia principal (diaginertia) no frame do <inertial> (pos/quat).
+# ---------------------------------------------------------------------------------------------
+inertia:
+  base_link:
+    mass: 6.921                              # G:66
+    com: [0.021112, 0.0, -0.005366]          # G:65
+    quat_wxyz: [-0.000543471, 0.713435, -0.00173769, 0.700719]  # G:65
+    diaginertia: [0.107027, 0.0980771, 0.0244531]  # G:67
+  hip:     # iguais nas 4 pernas (FL G:79-81, FR G:113-115, RL G:148-150, RR G:183-185); pos espelhada
+    mass: 0.678                              # G:80
+    diaginertia: [0.00088403, 0.000596003, 0.000479967]  # G:81
+  thigh:   # FL G:87-89, FR G:122-124, RL G:157-159, RR G:194-196
+    mass: 1.152                              # G:88
+    com_FL: [-0.00374, -0.0223, -0.0327]     # G:87
+    diaginertia: [0.00594973, 0.00584149, 0.000878787]  # G:89
+  calf:    # FL G:96-98 (FR G:131-133, RL G:166-168, RR G:203-205); inclui o pé (corpo *_foot sem massa)
+    mass: 0.241352                           # G:98
+    com_FL: [0.00629595, -0.000622121, -0.141417]  # G:96
+    diaginertia: [0.0014901, 0.00146356, 5.31397e-05]  # G:98
+  total_mass: 15.206408   # soma acima (MjModel.body_subtreemass do base_link)
+  # Atenção (Parte B): o URDF importado na Unity tem massas diferentes na perna:
+  # *_calf 0.154 (go2_description.urdf:139) + *_foot 0.04 (:205) e rotores *_rotor de 0.089
+  # (:89, :127, :193). O URDF também não tem <dynamics damping/friction>. Ajuste no
+  # ArticulationBody ou aceite a diferença ao comparar com o MuJoCo.
+
+# Pose inicial do trote: keyframe "home" (G:286-287): z = 0.27 m, hip 0, thigh 0.9, calf -1.8.
+home_keyframe:
+  base_z: 0.27                    # G:286
+  leg: [0.0, 0.9, -1.8]           # G:286 (hip, thigh, calf, iguais nas 4 pernas)
+
+# ---------------------------------------------------------------------------------------------
+# Controlador de trote embutido (sim/simulate_python/go2_gait.py)
+# ---------------------------------------------------------------------------------------------
+gait_pd:
+  # tau = kp (q_des - q) + kd (0 - dq), saturado em torque_limits (go2_gait.py:174-187).
+  kp: 60.0   # N.m/rad, go2_gait.py:63 (TrotGait.__init__, kp: float = 60.0)
+  kd: 2.0    # N.m.s/rad, go2_gait.py:64 (kd: float = 2.0)
+  # Durante o levantar (t < 1.2 s) o kp sobe de 20 a 60 (go2_gait.py:144); o kd fica fixo.
+  kp_stand_up_start: 20.0  # go2_gait.py:144
+  control_rate_hz: 200     # PD calculado a cada passo de física (dt = 0.005 s, config.py:18)
+  command_topic_rate_hz: 50  # /joint_commands, config.py:22 (PUBLISH_HZ)
+
+# ---------------------------------------------------------------------------------------------
+# Ajuste da Unity (modo Sim). Valores ESCOLHIDOS para a Unity (não vêm do MJCF): cada um diz o
+# porquê. A Unity não lê YAML: scripts/gen_unity_physics.py converte este arquivo (e o
+# logs/step_mujoco_meta.json) em Go2DigitalTwin/Assets/StreamingAssets/go2_physics.json, que o
+# SimController lê. Este YAML é a única fonte de verdade: edite aqui e rode o gerador.
+# ---------------------------------------------------------------------------------------------
+# Unidades da ArticulationDrive (Unity 2022.3, conferidas na documentação):
+#   target    em graus     https://docs.unity3d.com/2022.3/Documentation/ScriptReference/ArticulationDrive-target.html
+#   stiffness em N.m/rad   https://docs.unity3d.com/2022.3/Documentation/ScriptReference/ArticulationDrive-stiffness.html
+#   damping   em N.m.s/rad https://docs.unity3d.com/2022.3/Documentation/ScriptReference/ArticulationDrive-damping.html
+#   jointPosition em rad   https://docs.unity3d.com/2022.3/Documentation/ScriptReference/ArticulationBody-jointPosition.html
+# Só o alvo é convertido (rad -> grau); kp e kd entram multiplicados por stiffness_scale.
+unity_tuning:
+  # Passo de física: 0.002 s (500 Hz), o pedido. No degrau: 0.005 s dá RMSE 0.0114 rad e
+  # overshoot 4.5 %; 0.001 s melhora só 0.0002 rad em relação a 0.002 s e dobra o custo.
+  fixed_timestep: 0.002
+  # Iterações do solver do PhysX (padrão do projeto 6 / 1). No degrau (sem contato) 20 / 4 deu
+  # resultado idêntico: as juntas em coordenadas reduzidas não dependem delas.
+  solver_iterations: 6
+  solver_velocity_iterations: 1
+  # stiffness = kp * stiffness_scale; damping = (kd + joints.damping) * stiffness_scale.
+  # 1.0 = a doc da 2022.3 (N.m/rad). Conferido no degrau: com pi/180 (0.0174533, a hipótese
+  # "N.m/grau") a coxa cede 0.36 rad sob o próprio peso (RMSE 0.405 rad, subida 305 ms); com 1.0 o
+  # erro em regime fica 0.0096 rad, igual ao do MuJoCo (0.0097).
+  stiffness_scale: 1.0
+  # Soma o joints.damping (0.1, G:9) ao damping do drive: com targetVelocity = 0 o termo
+  # -damping*dq do drive é exatamente o amortecimento viscoso da junta do MuJoCo. Sem ele o
+  # overshoot do degrau sobe de 2.7 % para 3.7 %.
+  add_joint_damping_to_drive: true
+  # Armature: a ArticulationBody da 2022.3 (PhysX 4) não tem armature. Emulação: soma
+  # armature_scale * joints.armature (0.01, G:9) à inércia do link filho em torno do eixo da junta.
+  # thigh = 0 de propósito: thigh e calf têm eixos paralelos (y), então a inércia somada ao calf
+  # também gira com a coxa e já entra inteira (0.01) na diagonal da junta da coxa. Com 1/1/1 a coxa
+  # ficava com 0.02 (overshoot 5.6 %, RMSE 0.0066 rad); com 1/0/1 cada junta recebe 0.01, como
+  # no MuJoCo (sobra só um acoplamento coxa-joelho de 0.01 fora da diagonal). Sem armature
+  # (0/0/0) o RMSE cai para 0.0022 rad, mas isso jogaria fora um parâmetro real do MJCF para
+  # compensar diferenças de massa do URDF e o PD explícito do MuJoCo (dt 0.005): não usado.
+  # Validação de hip e calf (degraus FL_hip_joint +0.3 e FL_calf_joint -0.3, base fixa,
+  # docs/img/step_compare_hip.png e _calf.png), escala 0 / 1 / 2 -> RMSE [rad], subida [ms]:
+  #   hip : 0.0036 / 0.0040 / 0.0065 rad; 60.0 / 57.4 / 57.1 ms (MuJoCo 54.6 ms, overshoot 1.5 %;
+  #         Unity com 1: 2.0 %, com 0: 0 %, com 2: 5.2 %)
+  #   calf: 0.0027 / 0.0042 / 0.0069 rad; 77.6 / 69.1 / 67.9 ms (MuJoCo 67.6 ms, overshoot 0 %)
+  # Escala 1 é a que reproduz a subida e o overshoot do MuJoCo; 0 tem RMSE um pouco menor só por
+  # ficar mais amortecida. Mantida 1 (o RMSE fica na faixa do da coxa, 0.004 rad).
+  # LIMITAÇÃO: no MuJoCo a armature só entra na diagonal da junta; aqui ela vira inércia de corpo
+  # rígido do link, então com a base livre o tronco também a "sente" (cerca de +0.04 kg.m^2 em
+  # rolagem e em arfagem somando as 4 pernas, perto do Ixx do tronco, 0.0245, G:67). O degrau de
+  # base fixa não mede isso; no trote de 30 s a altura do corpo ficou igual à do MuJoCo
+  # (0.280 x 0.282 m), mas a dinâmica de rolagem/arfagem do tronco não foi comparada.
+  armature_scale: {hip: 1.0, thigh: 0.0, calf: 1.0}
+  # jointFriction da Unity é um coeficiente adimensional sobre a força de restrição da junta, não
+  # o atrito seco em N.m do frictionloss: não há equivalente direto.
+  joint_friction: 0.0
+  # frictionloss (0.2 N.m, G:9) emulado: torque -frictionloss * sat(w / eps) no eixo da junta,
+  # aplicado a cada passo no filho e o oposto no pai (SimPhysicsConfig.ApplyFrictionLoss).
+  # Ligado: o overshoot do degrau cai de 2.7 % para 1.3 % (MuJoCo 0.5 %) e a posição antes do
+  # degrau fica 0.7839 rad (MuJoCo 0.7854; sem atrito 0.7830). eps 0.05: a inclinação
+  # frictionloss/eps = 4 N.m.s/rad é explícita e fica estável a 500 Hz no link mais leve
+  # (4 * 0.002 / 0.011 = 0.7 < 2); 0.02 e 0.1 mudam o RMSE em menos de 0.0002 rad.
+  frictionloss_emulation: true
+  frictionloss_velocity_eps: 0.05   # rad/s, faixa de regularização perto de w = 0
+  # Amortecimento de corpo (padrão do URDF Importer 0.05); o MuJoCo não tem.
+  body_linear_damping: 0.0
+  body_angular_damping: 0.0
+  # Links sem <inertial> no URDF (calflower, calflower1, front_camera; lista tirada do URDF pelo gerador) recebem do URDF Importer
+  # massa 1 kg e inércia 1 kg.m^2 (padrão do PhysX). Esses links só têm colisor; no MJCF a massa
+  # deles não existe. Recebem esta massa (kg) e inércia (kg.m^2) desprezíveis.
+  massless_link_mass: 0.001
+  massless_link_inertia: 1.0e-6
+  # PhysicMaterial. A Unity combina pelo frictionCombine de maior prioridade
+  # (Average < Minimum < Multiply < Maximum): pé Minimum x chão Average -> min(0.4, 1.0) = 0.4,
+  # o mesmo 0.4 efetivo do MuJoCo (priority do pé, contact.foot_floor_effective_friction).
+  foot_material: {static_friction: 0.4, dynamic_friction: 0.4, bounciness: 0.0, friction_combine: Minimum}
+  floor_material: {static_friction: 1.0, dynamic_friction: 1.0, bounciness: 0.0, friction_combine: Average}
+  # Demais colisores do robô: condim 1 no MuJoCo (G:8) = contato sem atrito -> 0 com Minimum.
+  robot_material: {static_friction: 0.0, dynamic_friction: 0.0, bounciness: 0.0, friction_combine: Minimum}
+  # Alvos de 50 Hz aplicados no passo de 500 Hz: hold = segura o último; linear = interpola
+  # entre os dois últimos (atrasa 20 ms).
+  command_mode: hold
+  # Abaixo desta altura do base (m) ou com o tronco inclinado mais que max_tilt_deg, o robô caiu.
+  min_body_height: 0.15
+  max_tilt_deg: 45.0
+  # Resultados com os valores acima (não são lidos pela Unity; registro da calibração).
+  results:
+    # Degrau FL_thigh_joint +0.3 rad, base fixa (logs/step_*.csv, scripts/compare_step.py)
+    step_test: {rmse_rad: 0.0039, max_abs_err_rad: 0.0208, rise_time_unity_s: 0.0610,
+                rise_time_mujoco_s: 0.0556, overshoot_unity_pct: 1.30, overshoot_mujoco_pct: 0.53,
+                steady_state_error_unity_rad: 0.0096, steady_state_error_mujoco_rad: 0.0097}
+    # Trote de 30 s na Unity seguindo /joint_commands (logs/sim_trot_unity.csv, Go2Sim.PlayTestBatch)
+    trot_30s: {cmd_hz_min: 49.0, cmd_hz_max: 52.0, body_height_min_m: 0.270, body_height_mean_m: 0.280,
+               body_height_max_m: 0.287, body_height_std_m: 0.0026, tilt_max_deg: 6.2,
+               mujoco_height_mean_m: 0.282, path_m: 3.03}

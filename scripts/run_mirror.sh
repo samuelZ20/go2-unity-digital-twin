@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Modo Mirror, Parte A: sobe o ROS-TCP-Endpoint (127.0.0.1:10000) e o MuJoCo com o Go2
-# trotando, publicando /joint_states e /odom a 50 Hz. Ctrl+C encerra tudo.
+# trotando, publicando /joint_states, /odom e /joint_commands a 50 Hz. Ctrl+C encerra tudo.
 #
 # Uso: scripts/run_mirror.sh [--viewer] [--no-endpoint] [-- <args extras do simulador>]
 #   --viewer       abre o viewer do MuJoCo (não use com a Unity aberta: ~5 GB de RAM)
