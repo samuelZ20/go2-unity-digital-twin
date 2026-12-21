@@ -21,9 +21,9 @@ using UnityEngine.Rendering;
 
 public static class Go2Importer
 {
-    const string UrdfPath = "Assets/URDF/go2_description/urdf/go2_description.urdf";
+    internal const string UrdfPath = "Assets/URDF/go2_description/urdf/go2_description.urdf";
     const string PackageRoot = "Assets/URDF"; // pasta que contém go2_description/
-    const string ScenePath = "Assets/Scenes/Go2Twin.unity";
+    internal const string ScenePath = "Assets/Scenes/Go2Twin.unity";
     const string BaseLink = "base";
     const string Tag = "[Go2Import]";
 
@@ -84,7 +84,9 @@ public static class Go2Importer
         Directory.CreateDirectory(Path.GetDirectoryName(ScenePath));
         if (!EditorSceneManager.SaveScene(scene, ScenePath))
             throw new Exception($"{Tag} Falha ao salvar {ScenePath}");
-        EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
+        // Go2Twin primeiro; mantém as outras cenas (ex.: Mirror) que já estavam no Build Settings.
+        EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) }
+            .Concat(EditorBuildSettings.scenes.Where(s => s.path != ScenePath)).ToArray();
         AssetDatabase.SaveAssets();
         Debug.Log($"{Tag} Cena salva em {ScenePath}");
     }
@@ -201,7 +203,7 @@ public static class Go2Importer
         Run(() => Capture(outPath));
     }
 
-    static void Run(Action a)
+    internal static void Run(Action a)
     {
         try { a(); EditorApplication.Exit(0); }
         catch (Exception e)
@@ -211,7 +213,7 @@ public static class Go2Importer
         }
     }
 
-    static string Arg(string name)
+    internal static string Arg(string name)
     {
         var args = Environment.GetCommandLineArgs();
         int i = Array.IndexOf(args, name);

@@ -16,8 +16,18 @@ Gêmeo digital do quadrúpede Unitree Go2 na Unity, para a Iniciação Científi
 
 - `Go2DigitalTwin/`: projeto Unity.
   - `Assets/Editor/Go2Importer.cs`: importa o URDF e monta a cena (modo batch).
+  - `Assets/Editor/Go2Mirror.cs`: configura o ROS 2, monta e verifica a cena Mirror e roda o teste em Play.
+  - `Assets/Scripts/Mirror/`: `MirrorController.cs` (espelho de /joint_states e /odom) e câmera.
+  - `Assets/Resources/ROSConnectionPrefab.prefab`: ROS Settings (ROS2, 127.0.0.1:10000).
   - `Assets/URDF/go2_description/`: descrição do robô (cópia de `unitree_ros`). Não edite.
   - `Assets/Scenes/Go2Twin.unity`: cena principal.
+  - `Assets/Scenes/Mirror.unity`: cena do modo Mirror (regere com `Go2Mirror.BuildMirrorBatch`
+    depois de um `ImportBatch`).
+- `sim/simulate_python/`: fork do simulate_python do unitree_mujoco, com publisher rclpy
+  (/joint_states e /odom a 50 Hz) e trote embutido. Roda no Python 3.14 sem o unitree_sdk2py.
+- `ros2_ws/`: workspace ROS 2; `src/go2_bridge` tem o launch do ROS-TCP-Endpoint. O clone do
+  endpoint e `build/`, `install/` e `log/` não são versionados.
+- `scripts/`: `setup_mirror.sh` (venv, clone e colcon) e `run_mirror.sh` (endpoint + MuJoCo).
 - `docs/`: documentação e imagens.
 - `agentes/`: orquestrador com o Claude Agent SDK.
 - `.claude/agents/`: subagentes do Claude Code.
@@ -29,6 +39,8 @@ export LD_LIBRARY_PATH=$HOME/.local/lib/unity-compat   # libxml2.so.2 para a Uni
 unity run Go2DigitalTwin -- -nographics -executeMethod Go2Importer.ImportBatch
 unity run Go2DigitalTwin -- -nographics -executeMethod Go2Importer.VerifyBatch
 unity run Go2DigitalTwin -- -executeMethod Go2Importer.CaptureBatch    # usa a GPU
+unity run Go2DigitalTwin -- -nographics -executeMethod Go2Mirror.VerifyMirrorBatch
+scripts/run_mirror.sh    # endpoint + MuJoCo headless; encerre com Ctrl+C ou SIGTERM
 ```
 
 Depois de mudar código C# ou a cena, rode o `VerifyBatch` e confira a saída antes de dizer que terminou.

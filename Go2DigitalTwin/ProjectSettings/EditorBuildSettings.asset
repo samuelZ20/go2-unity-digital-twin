@@ -8,4 +8,7 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Scenes/Go2Twin.unity
     guid: 0ec28dc6bb5e40f8c9f3542d41ebe63b
+  - enabled: 1
+    path: Assets/Scenes/Mirror.unity
+    guid: 3ee2e5671ddf5647d88c7c44008d3e43
   m_configObjects: {}
