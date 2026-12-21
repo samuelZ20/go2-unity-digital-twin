@@ -1,7 +1,7 @@
 {
   "_comment": "GERADO por scripts/gen_unity_physics.py a partir de config/go2_physics.yaml; não edite.",
   "source": "config/go2_physics.yaml",
-  "source_sha256": "3758971973fc6cbf2a78522c124e9478c392a8ee4299d09225629dd565f35e43",
+  "source_sha256": "b2b674be1b58768b6a1b8bd03995aecefeb5f3e4404b9f0f236cf227d92eb243",
   "torque_hip": 23.7,
   "torque_thigh": 23.7,
   "torque_calf": 45.43,
@@ -37,8 +37,8 @@
     "front_camera"
   ],
   "foot_material": {
-    "static_friction": 0.4,
-    "dynamic_friction": 0.4,
+    "static_friction": 0.3,
+    "dynamic_friction": 0.3,
     "bounciness": 0.0,
     "friction_combine": "Minimum"
   },

@@ -63,9 +63,11 @@ Gêmeo digital do quadrúpede Unitree Go2 na Unity, para a Iniciação Científi
   `run_sim.sh` (gera o JSON de física e chama o `run_mirror.sh`), `test_sensors.sh` (endpoint +
   teste dos sensores em Play + `ros2 topic hz/echo`), `test_vr.sh` (Sim em teleop + teste da VR em
   Play + `ros2 topic echo`), `gen_unity_physics.py`
-  (YAML -> JSON da Unity) e `compare_step.py` (compara os degraus e salva `docs/img/step_compare.png`).
+  (YAML -> JSON da Unity), `diag_gait_friction.py` (trote de teleop no MuJoCo sozinho: avanço e
+  altura do pé por variante) e `compare_step.py` (compara os degraus e salva `docs/img/step_compare.png`).
 - `docs/`: documentação e imagens (`sensores.md`: tópicos, montagem e resultado dos sensores;
-  `vr.md`: VR, controles, resultado e limitações).
+  `vr.md`: VR, controles, resultado e limitações; `velocidade.md`: Unity x MuJoCo com o mesmo
+  comando e a calibração do atrito do pé).
 - `agentes/`: orquestrador com o Claude Agent SDK.
 - `.claude/agents/`: subagentes do Claude Code.
 

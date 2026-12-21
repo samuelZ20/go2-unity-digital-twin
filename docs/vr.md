@@ -136,10 +136,10 @@ simulada 12° para a direita (`docs/img/vr_ego_head.png`):
   (Meta Quest Link, SteamVR); a cena já tem o loader e os perfis de controle, e o simulador se
   desliga sozinho. Não testado com hardware.
 - **Velocidade em malha aberta**: o trote não tem controle de velocidade. Com 0,5 m/s pedidos, o
-  MuJoCo anda ~0,16 m/s e a Unity ~0,06 a 0,09 m/s (0,46 e 0,71 m em 8 s em rodadas diferentes), com
-  deriva de rumo de até ~25° em 8 s (a física
-  da Unity escorrega mais que a do MuJoCo). O `/cmd_vel` é um comando de passo, não uma velocidade
-  garantida.
+  MuJoCo anda ~0,18 m/s. A saída acima é de antes da calibração do atrito do pé (Unity 0,71 m);
+  depois dela a Unity anda 1,565 m em média contra 1,48 m do MuJoCo (+5,8%, 6 rodadas, ver
+  [velocidade.md](velocidade.md)). Na Unity o rumo deriva até ~40° em 8 s conforme a rodada (no MuJoCo ~0,11 m de desvio lateral). O `/cmd_vel` é
+  um comando de passo, não uma velocidade garantida.
 - **Vista presa ao corpo**: a câmera balança e inclina com o trote. Em óculos reais pode causar
   enjoo; uma opção futura é estabilizar o roll/pitch da origem.
 - O teste roda num único MuJoCo: `scripts/test_vr.sh` recusa começar se já houver outro MuJoCo ou

@@ -356,9 +356,11 @@ a Unity, com o motivo de cada um, estão na seção `unity_tuning` do YAML. Resu
 - **Massas:** os 9 links sem `<inertial>` no URDF (`*_calflower`, `*_calflower1`, `front_camera`)
   recebiam do URDF Importer 1 kg e inércia 1 kg.m² cada; ficam com 0,001 kg. O amortecimento de
   corpo do importador (0,05) foi zerado.
-- **Atrito:** pé 0,4 com `frictionCombine = Minimum`, chão 1,0 (`Average`): a Unity usa o modo de
-  maior prioridade (Minimum), dando 0,4, o mesmo valor efetivo do MuJoCo (o pé tem `priority`).
-  Os demais colisores do robô têm atrito 0 (`condim 1` no MJCF).
+- **Atrito:** pé 0,3 com `frictionCombine = Minimum`, chão 1,0 (`Average`): a Unity usa o modo de
+  maior prioridade (Minimum), dando 0,3. O MuJoCo usa 0,4 (o pé tem `priority`), mas com o mesmo
+  0,4 a Unity andava metade da distância: o 0,3 foi calibrado para as duas andarem o mesmo com o
+  mesmo comando (ver [docs/velocidade.md](docs/velocidade.md)). Os demais colisores do robô têm
+  atrito 0 (`condim 1` no MJCF).
 - **Comandos de 50 Hz no passo de 500 Hz:** o último alvo é mantido (`command_mode: hold`); o modo
   `linear` interpola entre os dois últimos (com 20 ms de atraso). Ao chegar o primeiro comando o
   robô vai da pose atual ao alvo em 1 s.
@@ -384,12 +386,12 @@ unity run Go2DigitalTwin -- -nographics -executeMethod Go2Sim.VerifySimBatch   #
 
 | Item | Resultado |
 |---|---|
-| Taxa de `/joint_commands` na Unity | 49-52 Hz |
-| Altura do corpo (Unity) | mín 0,270 / média 0,280 / máx 0,287 m, desvio 0,0026 m |
-| Altura no MuJoCo no mesmo período (`/odom`) | mín 0,279 / média 0,282 / máx 0,285 m |
-| Deriva da altura (5 s iniciais x finais) | 0,281 -> 0,281 m |
-| Inclinação máxima do tronco | 6,2° (não caiu) |
-| Caminho percorrido | 3,0 m (anda em círculo, como no MuJoCo com `--steer 0.25`) |
+| Taxa de `/joint_commands` na Unity | 49-51 Hz |
+| Altura do corpo (Unity) | mín 0,270 / média 0,279 / máx 0,284 m, desvio 0,0032 m |
+| Altura no MuJoCo no mesmo período (`/odom`) | mín 0,279 / média 0,282 / máx 0,284 m |
+| Deriva da altura (5 s iniciais x finais) | 0,279 -> 0,279 m |
+| Inclinação máxima do tronco | 6,4° (não caiu) |
+| Caminho percorrido | 5,5 m (anda em círculo, como no MuJoCo com `--steer 0.25`; MuJoCo 5,1 m, ver [docs/velocidade.md](docs/velocidade.md)) |
 | Tempo físico / tempo real | 1,000 |
 
 ## Agentes de IA

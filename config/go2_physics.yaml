@@ -224,9 +224,19 @@ unity_tuning:
   massless_link_mass: 0.001
   massless_link_inertia: 1.0e-6
   # PhysicMaterial. A Unity combina pelo frictionCombine de maior prioridade
-  # (Average < Minimum < Multiply < Maximum): pé Minimum x chão Average -> min(0.4, 1.0) = 0.4,
-  # o mesmo 0.4 efetivo do MuJoCo (priority do pé, contact.foot_floor_effective_friction).
-  foot_material: {static_friction: 0.4, dynamic_friction: 0.4, bounciness: 0.0, friction_combine: Minimum}
+  # (Average < Minimum < Multiply < Maximum): pé Minimum x chão Average -> min(pé, 1.0) = pé.
+  # Atrito do pé CALIBRADO em 0.3 (o MJCF dá 0.4, contact.foot_floor_effective_friction), para a
+  # Unity andar a mesma distância que o MuJoCo com o mesmo comando (docs/velocidade.md). Motivo:
+  # o trote em malha aberta (kp 60, período 0.3 s) só tira o pé ~2 cm do chão (pede 7 cm), então o
+  # pé de voo arrasta e o avanço é um saldo entre tração no apoio e arrasto no voo, muito sensível
+  # ao atrito efetivo (MuJoCo com alvo segurado a 50 Hz, scripts/diag_gait_friction.py: atrito
+  # 0.4 -> 1.16 m e 0.6 -> 0.10 m em 8 s). O PhysX
+  # (atrito por patch, cone de Coulomb) e o MuJoCo (cone elíptico, impratio 100, condim 6) não dão
+  # o mesmo atrito efetivo com o mesmo coeficiente. /cmd_vel 0.5 por 8 s (scripts/test_vr.sh),
+  # MuJoCo ~1.48 m; Unity por atrito do pé: 0.25 -> 1.96; 0.3 -> média 1.565 (6 rodadas, 1.48 a
+  # 1.70, results.teleop_8s); 0.35 -> 1.15; 0.4 -> 0.71/0.46; 0.5 -> -0.29; 1.0 -> -1.25 m (anda
+  # para trás). Uma rodada por valor, exceto 0.3 e 0.4.
+  foot_material: {static_friction: 0.3, dynamic_friction: 0.3, bounciness: 0.0, friction_combine: Minimum}
   floor_material: {static_friction: 1.0, dynamic_friction: 1.0, bounciness: 0.0, friction_combine: Average}
   # Demais colisores do robô: condim 1 no MuJoCo (G:8) = contato sem atrito -> 0 com Minimum.
   robot_material: {static_friction: 0.0, dynamic_friction: 0.0, bounciness: 0.0, friction_combine: Minimum}
@@ -243,6 +253,12 @@ unity_tuning:
                 rise_time_mujoco_s: 0.0556, overshoot_unity_pct: 1.30, overshoot_mujoco_pct: 0.53,
                 steady_state_error_unity_rad: 0.0096, steady_state_error_mujoco_rad: 0.0097}
     # Trote de 30 s na Unity seguindo /joint_commands (logs/sim_trot_unity.csv, Go2Sim.PlayTestBatch)
-    trot_30s: {cmd_hz_min: 49.0, cmd_hz_max: 52.0, body_height_min_m: 0.270, body_height_mean_m: 0.280,
-               body_height_max_m: 0.287, body_height_std_m: 0.0026, tilt_max_deg: 6.2,
-               mujoco_height_mean_m: 0.282, path_m: 3.03}
+    # (path_m era 3.03 com o atrito do pé 0.4; mujoco_path_m = mesmo trote no MuJoCo sozinho, 10 a 40 s,
+    # caminho somado a 10 Hz; uma rodada de cada lado)
+    trot_30s: {cmd_hz_min: 49.0, cmd_hz_max: 51.0, body_height_min_m: 0.270, body_height_mean_m: 0.279,
+               body_height_max_m: 0.284, body_height_std_m: 0.0032, tilt_max_deg: 6.4,
+               mujoco_height_mean_m: 0.282, path_m: 5.49, mujoco_path_m: 5.13}
+    # /cmd_vel 0.5 por 8 s (scripts/test_vr.sh), média de 6 rodadas (docs/velocidade.md). Com o
+    # atrito do pé 0.4 a Unity andava 0.71 m (-51 %).
+    teleop_8s: {unity_mean_m: 1.565, unity_std_m: 0.072, unity_min_m: 1.481, unity_max_m: 1.695,
+                mujoco_mean_m: 1.478, diff_mean_pct: 5.8, diff_max_pct: 15.8}  # diff_mean = razão das médias

@@ -430,7 +430,7 @@ static class Go2VRPlay
             if (Mathf.Abs(tel.MaxLinearSent - tel.maxLinear) > 0.02f) fails.Add($"linear.x máximo {tel.MaxLinearSent:F3} (esperado {tel.maxLinear})");
             if (cmds / (End - WalkStart) < 15f) fails.Add("/cmd_vel abaixo de 15 Hz");
             if (!s_SatSeen || tel.Sit) fails.Add("botão primário não alternou deitar/levantar");
-            if (adv < 0.3f) fails.Add($"robô avançou só {adv:F3} m");
+            if (adv < 1.0f) fails.Add($"robô avançou só {adv:F3} m");
             if (!(s_Z0 - s_ZSitMin > 0.1f)) fails.Add($"robô não deitou (altura {s_Z0:F3} -> {s_ZSitMin:F3})");
             if (!(s_ZStand - s_ZSitMin > 0.1f)) fails.Add($"robô não levantou (altura {s_ZSitMin:F3} -> {s_ZStand:F3})");
             if (!(Mathf.Abs(Mathf.DeltaAngle(s_Yaw0, s_Yaw1)) > 5f)) fails.Add("a vista não girou com a cabeça simulada");
