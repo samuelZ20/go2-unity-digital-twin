@@ -35,6 +35,11 @@ O Ubuntu 26.04 só traz `libxml2.so.16`. A pasta `~/.local/lib/unity-compat` con
 `libxml2.so.2` (2.9.14) e `libicu*.so.74`, extraídas dos pacotes oficiais do Ubuntu 24.04
 (`libxml2_2.9.14+dfsg-1.3ubuntu3.10`, `libicu74_74.2-1ubuntu3.3`). Não mexe no sistema.
 
+## Agentes de IA
+
+O projeto usa subagentes do Claude Code (`.claude/agents/`) e um orquestrador com o
+Claude Agent SDK (`agentes/`). Veja [agentes/README.md](agentes/README.md).
+
 ## Licença
 
 [Apache 2.0](LICENSE). A descrição do robô em `Assets/URDF/go2_description` vem do

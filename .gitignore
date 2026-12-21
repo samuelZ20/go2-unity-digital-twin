@@ -1,0 +1,8 @@
+# Ambiente Python dos agentes
+.venv/
+__pycache__/
+agentes/logs/
+.env
+
+# Configurações locais do Claude Code
+.claude/settings.local.json
