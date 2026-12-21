@@ -1,0 +1,8 @@
+# Andar ~2 m em linha reta (calibrado no MuJoCo: 0,5 m/s de comando por 12 s -> ~2,0 m).
+# Cada linha vale de t até o t da linha seguinte; a última linha marca o fim da rodada.
+# t [s], linear_x [m/s], angular_z [rad/s], sit [0/1]  (o mesmo arquivo nos dois simuladores)
+t,linear_x,angular_z,sit
+0.0,0.0,0.0,0
+1.0,0.5,0.0,0
+13.0,0.0,0.0,0
+16.0,0.0,0.0,0

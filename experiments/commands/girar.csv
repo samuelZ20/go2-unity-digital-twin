@@ -1,0 +1,8 @@
+# Girar ~90° para a esquerda (calibrado no MuJoCo: 0,25 m/s + 1,0 rad/s de comando por 4 s -> ~94°).
+# Giro em arco curto: o giro no lugar (linear_x = 0) deste trote em malha aberta escorrega ~1,6 m.
+# Cada linha vale de t até o t da linha seguinte; a última linha marca o fim da rodada.
+t,linear_x,angular_z,sit
+0.0,0.0,0.0,0
+1.0,0.25,1.0,0
+5.0,0.0,0.0,0
+8.0,0.0,0.0,0

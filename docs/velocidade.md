@@ -1,7 +1,8 @@
 # Velocidade: Unity (modo Sim) x MuJoCo
 
-Com o mesmo comando, a Unity andava cerca de metade do MuJoCo (0,71 m contra 1,47 m do MuJoCo em 8 s
-de `/cmd_vel` 0,5, rodada da etapa 5). Isso invalidava a comparação por RMSE entre os dois. Corrigido calibrando o atrito
+Com o mesmo comando, a Unity andava cerca de metade do MuJoCo (0,71 m contra 1,47 m do MuJoCo com
+`/cmd_vel` 0,5, rodada da etapa 5). Neste documento, "8 s" é o tempo em que o `test_vr.sh` aperta o
+stick; o `/cmd_vel` que chega aos simuladores dura na verdade 9 s (ver "Como foi isolada"). Isso invalidava a comparação por RMSE entre os dois. Corrigido calibrando o atrito
 do pé da Unity em `config/go2_physics.yaml` (`unity_tuning.foot_material`, 0,4 -> 0,3).
 
 ## Causa
@@ -17,10 +18,14 @@ o mesmo coeficiente 0,4. Por isso a Unity ficava na metade.
 MuJoCo sozinho, sem ROS nem Unity: `~/venvs/go2-ros/bin/python scripts/diag_gait_friction.py`
 (TrotGait em modo teleop, v = 1 por 8 s, passo de 0,005 s, mesmo reset do simulador; mede o avanço
 em x de quando o comando liga até quando desliga e o percentil 99 da altura do pé). O avanço aqui
-(1,16 a 1,27 m) é menor que o do `test_vr.sh` (~1,48 m) e a diferença **não está explicada**: a
-desaceleração depois de soltar o stick soma só ~0,03 m (coluna "até 1 s depois"). Causas possíveis
-não testadas: o MuJoCo do `test_vr.sh` não andar exatamente em tempo real (8 s de relógio contra 8 s
-simulados) e o `/cmd_vel` chegar pela ponte ROS com tempo variável. A comparação entre linhas desta
+(1,16 a 1,27 m) é menor que o do `test_vr.sh` (~1,48 m) porque no `test_vr.sh` o comando dura
+**9 s, não 8 s** (explicado na etapa 6, ver `docs/experimentos.md`): o log do MuJoCo mostra
+`/cmd_vel vx=0.500` às 797,75 s e `vx=0.000` às 806,73 s, no mesmo instante do `/go2/sit: deitar`.
+Ao soltar Left Shift + W em t = 14 s, o XR Device Simulator mantém o último valor do stick; o zero
+só sai em t = 15 s, quando o teste aperta Left Shift + B. No mesmo cálculo da variante "Original" (v = 1, medido até
+1 s depois de desligar o comando), 8 s dão 1,30 m (coluna "Até 1 s depois") e 9 s dão 1,485 m, o
+mesmo do `test_vr.sh` (que lê a `/odom` depois de o comando acabar). Os dois simuladores recebem o mesmo `/cmd_vel` de
+9 s, então a comparação Unity x MuJoCo abaixo continua valendo. A comparação entre linhas desta
 tabela vale; o número absoluto não é o do `test_vr.sh`.
 
 | Variante no MuJoCo | Avanço em 8 s | Até 1 s depois | Altura do pé no voo (p99) |
@@ -39,7 +44,7 @@ atrito muda tudo, e o pé nunca chega perto dos 7 cm pedidos. Na Unity, atrito 1
 
 ## Calibração
 
-`scripts/test_vr.sh` (VR em Play, stick para a frente por 8 s = `/cmd_vel` 0,5, o mesmo comando
+`scripts/test_vr.sh` (VR em Play, stick para a frente por 8 s = `/cmd_vel` 0,5, que chega por 9 s, o mesmo comando
 nos dois simuladores ao mesmo tempo). Avanço da Unity por atrito do pé (MuJoCo ~1,48 m em todas):
 
 | Atrito do pé (Unity) | Avanço da Unity em 8 s | Rodadas |

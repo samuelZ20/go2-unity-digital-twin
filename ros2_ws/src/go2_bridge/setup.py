@@ -15,9 +15,10 @@ setup(
         (os.path.join("share", package_name, "launch"), glob("launch/*.launch.py")),
     ],
     install_requires=["setuptools"],
+    entry_points={"console_scripts": ["experiment_runner = go2_bridge.experiment_runner:main"]},
     zip_safe=True,
     maintainer="samuelZ20",
     maintainer_email="frizzonecardoso@gmail.com",
-    description="Ponte ROS 2 do gemeo digital do Go2 (ROS-TCP-Endpoint para a Unity).",
+    description="Ponte ROS 2 do gemeo digital do Go2 (ROS-TCP-Endpoint para a Unity) e executor dos experimentos.",
     license="Apache-2.0",
 )

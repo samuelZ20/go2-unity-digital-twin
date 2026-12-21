@@ -1,0 +1,7 @@
+# Sentar (deitar na pose baixa) e levantar: sit = 1 por 5 s; a mistura leva 1,5 s em cada sentido.
+# Cada linha vale de t até o t da linha seguinte; a última linha marca o fim da rodada.
+t,linear_x,angular_z,sit
+0.0,0.0,0.0,0
+1.0,0.0,0.0,1
+6.0,0.0,0.0,0
+10.0,0.0,0.0,0
