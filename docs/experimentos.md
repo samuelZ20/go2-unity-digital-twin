@@ -2,7 +2,7 @@
 
 Três movimentos, 5 repetições cada, no MuJoCo e na Unity (modo Sim), com os **mesmos arquivos de
 comandos** e logs CSV no **mesmo formato e na mesma taxa** (50 Hz), prontos para o RMSE da etapa 7.
-Este documento não faz a análise; só registra o protocolo, como reproduzir e o resumo das rodadas.
+Este documento não faz a análise (ela está em `docs/analise.md`); só registra o protocolo, como reproduzir e o resumo das rodadas.
 
 ## Protocolo
 
