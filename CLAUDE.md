@@ -40,6 +40,12 @@ Gêmeo digital do quadrúpede Unitree Go2 na Unity, para a Iniciação Científi
     teste em Play com o XR Device Simulator (teclado e mouse virtuais).
   - `Assets/Scripts/VR/`: `Go2Teleop.cs` (stick esquerdo -> /cmd_vel, botão primário -> /go2/sit) e
     `Go2XRSimulatorGate.cs` (liga o simulador só sem headset). Ver `docs/vr.md`.
+  - `Assets/Editor/Go2Movimentos.cs`: monta e verifica a cena Movimentos (`BuildBatch`, `VerifyBatch`) e
+    roda o teste em Play (`TestBatch [-movOut <csv>] [-captureOut <png>]`, 5x Levantar/Parar/Deitar);
+    desliga o XR só no Play dessa cena.
+  - `Assets/Scripts/Movimentos/`: `Movimento.cs` (catálogo de movimentos: nome, quadros, duração,
+    `aproximado` e fonte) e `MovimentosController.cs` (física do modo Sim sem ROS, interpola os alvos e
+    mede altura, folgas e limites). Ver `docs/movimentos.md`.
   - `Assets/Samples/XR Interaction Toolkit/3.0.10/XR Device Simulator/`: amostra do XRIT. Não edite.
   - `Assets/XR/`: configuração do XR Management/OpenXR (gerada pelo `Go2VR.BuildVRBatch`).
   - `Assets/StreamingAssets/go2_physics.json`: gerado de `config/go2_physics.yaml` por
@@ -54,6 +60,8 @@ Gêmeo digital do quadrúpede Unitree Go2 na Unity, para a Iniciação Científi
     `ImportBatch`).
   - `Assets/Scenes/VR.unity`: cena Sim + XR Origin na cabeça do robô, XR Device Simulator e
     teleoperação (regere com `Go2VR.BuildVRBatch` depois de regerar a Sim).
+  - `Assets/Scenes/Movimentos.unity`: robô com botões Levantar, Deitar e Parar, sem ROS nem MuJoCo
+    (regere com `Go2Movimentos.BuildBatch` depois de um `ImportBatch`).
   - As cenas Mirror, Sim e VR têm os sensores; depois de mudar `Go2Sensors.cs`, regere as três.
 - `sim/simulate_python/`: fork do simulate_python do unitree_mujoco, com publisher rclpy
   (/joint_states, /odom e /joint_commands a 50 Hz), trote embutido e `step_test.py` (degrau com a
@@ -65,7 +73,7 @@ Gêmeo digital do quadrúpede Unitree Go2 na Unity, para a Iniciação Científi
 - `config/go2_physics.yaml`: parâmetros físicos do MJCF (cada um com a linha de origem) e a seção
   `unity_tuning` do modo Sim. Fonte única de verdade da física da Unity.
 - `logs/`: `step_mujoco.csv` e `step_mujoco_meta.json` (degrau no MuJoCo), `step_unity.csv` (degrau
-  na Unity), `sim_trot_unity.csv` (trote de 30 s na Unity) e `experiments/` (etapa 6:
+  na Unity), `sim_trot_unity.csv` (trote de 30 s na Unity), `movimentos_unity.csv` (teste da cena Movimentos) e `experiments/` (etapa 6:
   `{mujoco,unity}/{andar,girar,sentar}_rep{1..5}.csv`, `resumo.csv` e `resumo.md`).
 - `experiments/commands/`: arquivos de comandos dos experimentos (`t,linear_x,angular_z,sit`), os
   mesmos para o MuJoCo e a Unity.
@@ -86,7 +94,8 @@ Gêmeo digital do quadrúpede Unitree Go2 na Unity, para a Iniciação Científi
 - `dist/`: saída do `Go2Package.ExportBatch` (arquivo de release, ignorado pelo git).
 - `docs/`: documentação e imagens (`tecnico.md`: ponte ROS 2, Mirror, Sim e física;
   `img/demo_mirror.webm` e `img/demo_sim.webm`: vídeos curtos; `sensores.md`: tópicos, montagem e resultado dos sensores;
-  `vr.md`: VR, controles, resultado e limitações; `velocidade.md`: Unity x MuJoCo com o mesmo
+  `vr.md`: VR, controles, resultado e limitações; `movimentos.md`: cena Movimentos, poses e fontes,
+  teste e resultado; `velocidade.md`: Unity x MuJoCo com o mesmo
   comando e a calibração do atrito do pé; `experimentos.md`: protocolo, formato dos logs, como
   reproduzir e resultado da etapa 6; `analise.md`: método, tabela de RMSE e interpretação da etapa 7,
   com as saídas geradas em `docs/analise/`).
@@ -96,13 +105,15 @@ Gêmeo digital do quadrúpede Unitree Go2 na Unity, para a Iniciação Científi
 ## Comandos
 
 ```bash
-export LD_LIBRARY_PATH=$HOME/.local/lib/unity-compat   # libxml2.so.2 para a Unity no Ubuntu 26.04
+export LD_LIBRARY_PATH=$HOME/.local/lib/unity-compat   # libxml2.so.2 e libdl.so para a Unity no Ubuntu 26.04
 unity run Go2DigitalTwin -- -nographics -executeMethod Go2Importer.ImportBatch
 unity run Go2DigitalTwin -- -nographics -executeMethod Go2Importer.VerifyBatch
 unity run Go2DigitalTwin -- -executeMethod Go2Importer.CaptureBatch    # usa a GPU
 unity run Go2DigitalTwin -- -nographics -executeMethod Go2Mirror.VerifyMirrorBatch
 unity run Go2DigitalTwin -- -nographics -executeMethod Go2Sim.VerifySimBatch
 unity run Go2DigitalTwin -- -nographics -executeMethod Go2VR.VerifyVRBatch
+unity run Go2DigitalTwin -- -nographics -executeMethod Go2Movimentos.VerifyBatch
+~/Unity/Hub/Editor/2022.3.62f3/Editor/Unity -batchmode -nographics -projectPath Go2DigitalTwin -logFile /tmp/mov.log -executeMethod Go2Movimentos.TestBatch   # Play, ~1 min
 scripts/run_mirror.sh    # endpoint + MuJoCo headless; encerre com Ctrl+C ou SIGTERM
 scripts/run_sim.sh       # o mesmo, para o modo Sim (regenera o go2_physics.json)
 scripts/test_sensors.sh  # sensores em ROS 2 (Unity com GPU, ~1 min); SCENE=Sim para a cena Sim

@@ -82,7 +82,9 @@ OpenXR 1.14.3) são baixados sozinhos pelo Package Manager ao abrir o projeto.
 4. **Só no Ubuntu 26.04:** a Unity 2022.3 pede `libxml2.so.2` e `libicu*.so.74`, que o 26.04 não
    tem. Extraia esses arquivos dos pacotes do Ubuntu 24.04 (`libxml2_2.9.14+dfsg-1.3ubuntu3.10`,
    `libicu74_74.2-1ubuntu3.3`) numa pasta, por exemplo `~/.local/lib/unity-compat`, e rode a Unity com
-   `LD_LIBRARY_PATH=$HOME/.local/lib/unity-compat`. Nada no sistema é alterado.
+   `LD_LIBRARY_PATH=$HOME/.local/lib/unity-compat`. Para o Play com o URDF Importer (Assimp), crie
+   também o link `ln -s /usr/lib/x86_64-linux-gnu/libdl.so.2 ~/.local/lib/unity-compat/libdl.so`.
+   Nada no sistema é alterado.
 
 5. **Confira** (modo batch, sem interface):
 
@@ -133,6 +135,7 @@ Em todos os casos o lado ROS 2/MuJoCo fica num terminal e a Unity abre depois. P
 | **Sim** | `scripts/run_sim.sh` | cena `Assets/Scenes/Sim.unity` > Play |
 | **Sensores** | `scripts/run_mirror.sh` (ou `run_sim.sh`) | cena Mirror ou Sim > Play; veja com `ros2 topic hz /scan` |
 | **VR** | `scripts/run_sim.sh -- --gait teleop` | cena `Assets/Scenes/VR.unity` > Play |
+| **Movimentos** | (nenhum: sem ROS 2 nem MuJoCo) | cena `Assets/Scenes/Movimentos.unity` > Play > botões Levantar, Deitar e Parar ([docs/movimentos.md](docs/movimentos.md)) |
 | **Experimentos** | `scripts/run_experiments.sh` (chama a Unity em batch, ~15 min) | (não abra a Unity) |
 
 - No Mirror e no Sim, o canto superior direito mostra a taxa dos tópicos (~50 Hz).
